@@ -1,5 +1,6 @@
 /** Reads the titles of the newest notices on BOESL's public notice board. Only the title, day and link are kept; the notice stays there. */
 import { isDay } from '../shared/dates.js';
+import { readWithChain } from './chain.js';
 import type { Db } from './db.js';
 import { Refusal } from './http.js';
 
@@ -24,14 +25,15 @@ export function readBoard(html: string): { link: string; title: string; day: str
 }
 
 export async function fetchNotices(db: Db, get: typeof fetch = fetch): Promise<{ seen: number; added: number }> {
+  const headers = { 'user-agent': 'Kham (reads this page once a day)', accept: 'text/html' };
+  const causeOf = (e: unknown) => (e as { cause?: { code?: string } }).cause?.code ?? '';
   let html: string;
   try {
-    const res = await get(BOARD, { headers: { 'user-agent': 'Kham (reads this page once a day)', accept: 'text/html' }, signal: AbortSignal.timeout(20_000) });
-    if (!res.ok) throw new Error(`${res.status}`);
-    html = (await res.text()).slice(0, 2_000_000);
+    html = await get(BOARD, { headers, signal: AbortSignal.timeout(20_000) })
+      .then((res) => { if (!res.ok) throw new Error(`${res.status}`); return res.text(); })
+      .catch((e: unknown) => { if (causeOf(e) !== 'UNABLE_TO_VERIFY_LEAF_SIGNATURE') throw e; return readWithChain(BOARD, headers); });
   } catch (e) {
-    const why = (e as { cause?: { code?: string; message?: string } }).cause;
-    console.error('The notice board did not open:', (e as Error).message, why?.code ?? '', why?.message ?? '');
+    console.error('The notice board did not open:', (e as Error).message, causeOf(e));
     throw new Refusal(502, 'board_closed');
   }
   const list = readBoard(html);
