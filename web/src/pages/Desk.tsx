@@ -1,0 +1,167 @@
+import { useEffect, useState } from 'react';
+import { ITEM_KINDS, isReady, LEVELS, STAGES, STATES, type ItemKind, type Level, type Stage, type State } from '../../../shared/check.js';
+import { api, type Application, type Data, type Item } from '../api.js';
+import type { Shell } from '../App.js';
+import { Envelope, Stamp, type EnvelopeProps } from '../Envelope.js';
+import { saveDeadlines } from '../files.js';
+import { useI18n, type I18n } from '../i18n.js';
+import { Confirm, Field, Form, Icon, Sheet, Tabs, useAction } from '../ui.js';
+import { Find } from './Find.js';
+import { MePage } from './Me.js';
+import { Papers } from './Papers.js';
+import { Write } from './Write.js';
+
+export interface PageProps {
+  d: Data; shell: Shell; busy: boolean;
+  /** Sends a change, then shows the fresh page. True when it worked. */
+  send: (method: string, path: string, data?: unknown, done?: string) => Promise<boolean>;
+}
+const PAGES = ['desk', 'find', 'papers', 'write', 'me'] as const;
+export const daysTo = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
+
+/** The state an item really has: a shelf paper decides for itself, and an early end date sets it back. */
+export function stateOf(d: Data, i: Item, deadline: string | null): { state: State; early: string | null } {
+  const paper = d.papers.find((p) => p.id === i.paperId) ?? null;
+  if (isReady({ state: i.state, paper }, deadline, d.today)) return { state: 'ready', early: null };
+  if (paper?.state === 'ready') return { state: 'todo', early: paper.expires };
+  return { state: paper ? paper.state : i.state, early: null };
+}
+
+export function envelopeOf(d: Data, a: Application, { t, num, dayShort }: I18n): EnvelopeProps & { ready: number } {
+  const items = d.items.filter((i) => i.applicationId === a.id);
+  const sent = a.stage !== 'preparing' && a.stage !== 'dropped';
+  const stamps = items.map((i) => { const state = sent ? 'ready' as const : stateOf(d, i, a.deadline).state; return { id: i.id, kind: i.kind, state, label: `${i.title}: ${t(`st_${state}`)}` }; });
+  const ready = stamps.filter((s) => s.state === 'ready').length;
+  const left = a.deadline ? daysTo(d.today, a.deadline) : null;
+  const time = sent || a.stage === 'dropped' ? t(`g_${a.stage}`) : left === null ? t('noDate') : left > 0 ? t('daysLeft', { n: num(left) }) : left === 0 ? t('lastDay') : t('past', { n: num(-left) });
+  return { name: a.name, lines: [a.place, a.country], stamps, ready, posted: sent ? dayShort(a.postedOn ?? d.today) : null, urgent: !sent && left !== null && left <= 7,
+    foot: sent ? time : `${time}${stamps.length ? `. ${t('readyOf', { a: num(ready), n: num(stamps.length) })}` : ''}` };
+}
+
+export function Desk({ d, page, id, shell }: { d: Data; page: string; id: string | null; shell: Shell }) {
+  const i18n = useI18n();
+  const { t } = i18n;
+  const { busy, run } = useAction();
+  const props: PageProps = { d, shell, busy, send: (method, path, data, done) => run(async () => { await api(method, `/mine${path}`, data); await shell.refresh(); }, done) };
+  // A teacher's comments and changes from another device appear when the page is looked at again.
+  useEffect(() => {
+    const look = () => { if (document.visibilityState === 'visible') void shell.refresh(); };
+    document.addEventListener('visibilitychange', look);
+    return () => document.removeEventListener('visibilitychange', look);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const open = page === 'a' ? d.applications.find((a) => a.id === id) : undefined;
+  const current = (PAGES as readonly string[]).includes(page) ? page : 'desk';
+  return (
+    <div className="inside">
+      <header className="bar"><strong className="logo">{t('app')}</strong>
+        <nav>{PAGES.map((p) => <button key={p} aria-current={p === current ? 'page' : undefined} onClick={() => shell.go(p === 'desk' ? '/' : `/${p}`)}><Icon name={p} />{t(p)}</button>)}</nav>
+        <span className="row tools"><button className="icon" aria-label={t('theme')} title={t('theme')} onClick={shell.toggleTheme}><Icon name="moon" /></button><button className="quiet" onClick={shell.toggleLang}>{t('language')}</button><button className="quiet" onClick={() => void shell.signOut()}>{t('logout')}</button></span></header>
+      <main className="page">
+        {open ? <One key={open.id} a={open} {...props} /> : current === 'desk' ? <Table {...props} /> : current === 'find' ? <Find {...props} /> : current === 'papers' ? <Papers {...props} /> : current === 'write' ? <Write {...props} id={id} /> : <MePage {...props} />}
+      </main>
+    </div>
+  );
+}
+
+function Table({ d, shell, send, busy }: PageProps) {
+  const i18n = useI18n();
+  const { t } = i18n;
+  const [adding, setAdding] = useState(false);
+  const groups: [string, Application[]][] = [
+    [t('onDesk'), d.applications.filter((a) => a.stage === 'preparing')], [t('onWay'), d.applications.filter((a) => a.stage === 'posted' || a.stage === 'interview')],
+    [t('ended'), d.applications.filter((a) => a.stage === 'won' || a.stage === 'lost' || a.stage === 'dropped')]];
+  const dated = d.applications.filter((a) => a.stage === 'preparing' && a.deadline && a.deadline >= d.today);
+  return (
+    <>
+      <header className="head"><h1>{t('desk')}</h1><div className="row">{dated.length > 0 && <button className="quiet line" onClick={() => saveDeadlines(dated.map((a) => ({ id: a.id, title: `${t('deadline')}: ${a.name}`, day: a.deadline!, clock: a.clock, link: a.link })))}><Icon name="day" /> {t('calendar')}</button>}
+        <button className="main" onClick={() => setAdding(true)}><Icon name="plus" /> {t('newApp')}</button></div></header>
+      {d.applications.length === 0 && <p className="empty">{t('emptyDesk')} <button className="link" onClick={() => shell.go('/find')}>{t('find')}</button></p>}
+      {groups.map(([title, list]) => list.length > 0 && <section key={title}><h2>{title}</h2><ul className="envelopes">{list.map((a) => <li key={a.id}><button onClick={() => shell.go(`/a/${a.id}`)}><Envelope {...envelopeOf(d, a, i18n)} /></button></li>)}</ul></section>)}
+      {adding && <AppForm old={null} onClose={() => setAdding(false)} busy={busy} onSave={async (f) => { const { stage: _, ...rest } = f; if (await send('POST', '/applications', { ...rest, listed: null, items: (['form', 'passport', 'transcript', 'certificate', 'essay', 'letter'] as const).map((kind) => ({ kind, title: t(`i_${kind}`) })) }, t('saved'))) setAdding(false); }} />}
+    </>
+  );
+}
+
+function One({ a, d, shell, send, busy }: PageProps & { a: Application }) {
+  const i18n = useI18n();
+  const { t, num, day, clock } = i18n;
+  const [edit, setEdit] = useState(false);
+  const [item, setItem] = useState<Item | 'new' | null>(null);
+  const [asking, setAsking] = useState<'post' | 'remove' | null>(null);
+  const items = d.items.filter((i) => i.applicationId === a.id);
+  const e = envelopeOf(d, a, i18n);
+  const left = e.stamps.length - e.ready;
+  const { id: _, listed: __, postedOn: ___, ...base } = a;
+  const stage = (to: Stage) => send('PUT', `/applications/${a.id}`, { ...base, stage: to }, t('saved'));
+  return (
+    <>
+      <button className="link back" onClick={() => shell.go('/')}><Icon name="left" /> {t('back')}</button>
+      <div className="one">
+        <div className="one-side"><Envelope {...e} onStamp={(i) => setItem(items.find((x) => x.id === i) ?? null)} />
+          {a.deadline && <p>{t('untilClock', { d: day(a.deadline), c: clock(a.clock) })}</p>}
+          <div className="row">{a.stage === 'preparing' ? <button className="main" disabled={busy} onClick={() => (left ? setAsking('post') : void stage('posted'))}>{t('post')}</button>
+            : <Field label={t('stage')}><select value={a.stage} disabled={busy} onChange={(x) => void stage(x.target.value as Stage)}>{STAGES.map((s) => <option key={s} value={s}>{t(`g_${s}`)}</option>)}</select></Field>}
+            <button className="quiet line" onClick={() => setEdit(true)}>{t('editApp')}</button></div>
+          {a.link && <p><a href={a.link} target="_blank" rel="noopener noreferrer"><Icon name="out" /> {t('officialPage')}</a></p>}
+          {a.note && <p className="note">{a.note}</p>}
+          <button className="link bad" onClick={() => setAsking('remove')}>{t('removeApp')}</button></div>
+        <section><header className="head"><h2>{t('inside')}</h2><button className="quiet line" onClick={() => setItem('new')}><Icon name="plus" /> {t('addItem')}</button></header>
+          <ul className="items">{items.map((i) => {
+            const { state, early } = stateOf(d, i, a.deadline);
+            const essay = d.essays.find((x) => x.id === i.essayId);
+            return (
+              <li key={i.id}><Stamp kind={i.kind} state={state} />
+                <div><button className="plain" onClick={() => setItem(i)}><b>{i.title}</b></button>
+                  <small>{[i.paperId && t('fromShelf'), i.who].filter(Boolean).join(', ')}</small>{early && <small className="bad">{t('expiresEarly', { d: day(early) })}</small>}
+                  {essay && <button className="link" onClick={() => shell.go(`/write/${essay.id}`)}>{t('openText')}</button>}</div>
+                <Tabs label={i.title} value={i.paperId ? (d.papers.find((p) => p.id === i.paperId)?.state ?? state) : state} options={STATES.map((s) => [s, t(`st_${s}`)])} onChange={(s) => {
+                  const p = d.papers.find((x) => x.id === i.paperId);
+                  if (busy) return;
+                  if (p) void send('PUT', `/papers/${p.id}`, { kind: p.kind, title: p.title, state: s, expires: p.expires, note: p.note });
+                  else void send('PUT', `/items/${i.id}`, { kind: i.kind, title: i.title, state: s, who: i.who, paperId: i.paperId, essayId: i.essayId });
+                }} /></li>
+            );
+          })}</ul></section>
+      </div>
+      {edit && <AppForm old={a} busy={busy} onClose={() => setEdit(false)} onSave={async (f) => { if (await send('PUT', `/applications/${a.id}`, f, t('saved'))) setEdit(false); }} />}
+      {item && <ItemForm d={d} shell={shell} send={send} busy={busy} appId={a.id} old={item === 'new' ? null : item} onClose={() => setItem(null)} />}
+      {asking === 'post' && <Confirm title={t('post')} text={t('postEarly', { n: num(left) })} yes={t('yesPosted')} onClose={() => setAsking(null)} onYes={() => stage('posted')} />}
+      {asking === 'remove' && <Confirm danger title={a.name} text={t('removeAppText')} yes={t('removeApp')} onClose={() => setAsking(null)} onYes={async () => { if (await send('DELETE', `/applications/${a.id}`, undefined, t('removed'))) shell.go('/'); }} />}
+    </>
+  );
+}
+
+type AppFields = Omit<Application, 'id' | 'listed' | 'postedOn'>;
+function AppForm({ old, busy, onSave, onClose }: { old: Application | null; busy: boolean; onSave: (f: AppFields) => Promise<void>; onClose: () => void }) {
+  const { t } = useI18n();
+  const [f, setF] = useState<AppFields>(() => { if (!old) return { name: '', country: '', place: '', level: 'master', link: '', deadline: null, clock: '23:59', stage: 'preparing', note: '' }; const { id: _, listed: __, postedOn: ___, ...rest } = old; return rest; });
+  return (
+    <Sheet title={t(old ? 'editApp' : 'newApp')} onClose={onClose}>
+      <Form onSubmit={() => void onSave(f)}>
+        <Field label={t('appName')}><input required autoFocus maxLength={120} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
+        <div className="two"><Field label={t('country')}><input maxLength={80} value={f.country} onChange={(e) => setF({ ...f, country: e.target.value })} /></Field>
+          <Field label={t('level')}><select value={f.level} onChange={(e) => setF({ ...f, level: e.target.value as Level })}>{LEVELS.map((l) => <option key={l} value={l}>{t(`l_${l}`)}</option>)}</select></Field></div>
+        <Field label={t('place')}><input maxLength={160} value={f.place} onChange={(e) => setF({ ...f, place: e.target.value })} /></Field>
+        <div className="two"><Field label={t('deadline')}><input type="date" value={f.deadline ?? ''} onChange={(e) => setF({ ...f, deadline: e.target.value || null })} /></Field><Field label={t('clock')}><input type="time" required value={f.clock} onChange={(e) => setF({ ...f, clock: e.target.value })} /></Field></div>
+        <Field label={t('link')}><input type="url" maxLength={500} placeholder="https://" value={f.link} onChange={(e) => setF({ ...f, link: e.target.value })} /></Field>
+        <Field label={t('note')}><textarea rows={3} maxLength={2000} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} /></Field>
+        <div className="row end"><button className="main" disabled={busy}>{t(old ? 'save' : 'add')}</button></div>
+      </Form></Sheet>
+  );
+}
+
+function ItemForm({ d, send, busy, appId, old, onClose }: PageProps & { appId: string; old: Item | null; onClose: () => void }) {
+  const { t } = useI18n();
+  const [f, setF] = useState({ kind: old?.kind ?? ('other' as ItemKind), title: old?.title ?? '', who: old?.who ?? '', paperId: old?.paperId ?? null, essayId: old?.essayId ?? null, state: old?.state ?? ('todo' as State) });
+  return (
+    <Sheet title={old ? old.title : t('addItem')} onClose={onClose}>
+      <Form onSubmit={async () => { if (await send(old ? 'PUT' : 'POST', old ? `/items/${old.id}` : `/applications/${appId}/items`, f, t('saved'))) onClose(); }}>
+        <div className="two"><Field label={t('kind')}><select value={f.kind} onChange={(e) => { const kind = e.target.value as ItemKind; setF({ ...f, kind, title: !f.title || ITEM_KINDS.some((k) => t(`i_${k}`) === f.title) ? t(`i_${kind}`) : f.title }); }}>{ITEM_KINDS.map((k) => <option key={k} value={k}>{t(`i_${k}`)}</option>)}</select></Field>
+          <Field label={t('title')}><input required maxLength={100} value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} /></Field></div>
+        {f.kind === 'letter' && <Field label={t('whoWrites')}><input maxLength={100} value={f.who} onChange={(e) => setF({ ...f, who: e.target.value })} /></Field>}
+        {f.kind === 'essay' ? <Field label={t('whichText')}><select value={f.essayId ?? ''} onChange={(e) => setF({ ...f, essayId: e.target.value || null })}><option value="">{t('none')}</option>{d.essays.map((x) => <option key={x.id} value={x.id}>{x.title}{x.applicationId && ` (${d.applications.find((a) => a.id === x.applicationId)?.name ?? ''})`}</option>)}</select></Field>
+          : f.kind !== 'letter' && <Field label={t('whichPaper')}><select value={f.paperId ?? ''} onChange={(e) => setF({ ...f, paperId: e.target.value || null })}><option value="">{t('none')}</option>{d.papers.map((x) => <option key={x.id} value={x.id}>{x.title}</option>)}</select></Field>}
+        <div className="row between">{old ? <button type="button" className="link bad" disabled={busy} onClick={async () => { if (await send('DELETE', `/items/${old.id}`, undefined, t('removed'))) onClose(); }}>{t('remove')}</button> : <span />}<button className="main" disabled={busy}>{t(old ? 'save' : 'add')}</button></div>
+      </Form></Sheet>
+  );
+}

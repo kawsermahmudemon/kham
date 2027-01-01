@@ -1,0 +1,4 @@
+{
+  "name": "খাম", "short_name": "খাম", "start_url": "/", "display": "standalone", "background_color": "#e8edf5", "theme_color": "#16305e", "lang": "bn",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}
