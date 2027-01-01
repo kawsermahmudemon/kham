@@ -30,7 +30,8 @@ export async function fetchNotices(db: Db, get: typeof fetch = fetch): Promise<{
     if (!res.ok) throw new Error(`${res.status}`);
     html = (await res.text()).slice(0, 2_000_000);
   } catch (e) {
-    console.error('The notice board did not open:', (e as Error).message);
+    const why = (e as { cause?: { code?: string; message?: string } }).cause;
+    console.error('The notice board did not open:', (e as Error).message, why?.code ?? '', why?.message ?? '');
     throw new Refusal(502, 'board_closed');
   }
   const list = readBoard(html);
