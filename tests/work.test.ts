@@ -54,6 +54,7 @@ describe('the ways abroad', () => {
     expect(match(jordan, me({ sex: 'f', born: '1985-01-01' }), day).no).toEqual(['age']);
     expect(ranked(ROUTES, me({ sex: 'f', school: 0, money: 5000, talk: 'none', born: '2001-05-05' }), day)[0]!.r.id).toBe('jordan');
   });
+  it('ask for no money where the company pays it all', () => expect(match(routeById('malaysia')!, me({ sex: 'm' }), day).unknown).toEqual(['school']));
   it('never say no for what is not known', () => {
     expect(match(routeById('korea')!, me({}), day)).toMatchObject({ verdict: 'unknown', no: [] });
     expect(match(routeById('korea')!, me({ school: 0, talk: 'none' }), day).no).toEqual(['school', 'talk']);

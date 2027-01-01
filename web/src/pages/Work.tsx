@@ -33,7 +33,7 @@ export function useAnswers(p: PageProps | null): [Answers, (a: Partial<Answers>)
 }
 
 export const costOf = (r: Route, { t, num }: I18n) => (r.cost.most === 0 ? t('costZero') : r.cost.least !== null && r.cost.most !== null ? t('costRange', { a: num(r.cost.least), b: num(r.cost.most) }) : r.cost.least !== null ? t('costFrom', { n: num(r.cost.least) }) : t('costUnknown'));
-const why = (r: Route, m: Match, { t, join }: I18n) => (m.no.length ? join(...m.no.map((x) => t(x === 'sex' ? (r.sex === 'f' ? 'r_sex_f' : 'r_sex_m') : `r_${x}`))) : m.unknown.length ? `${t('unsureBecause')} ${m.unknown.map((x) => t(`u_${x}`)).join(', ')}` : '');
+const why = (r: Route, m: Match, { t, join }: I18n) => (m.no.length ? join(...m.no.map((x) => t(x === 'sex' ? (r.sex === 'f' ? 'r_sex_f' : 'r_sex_m') : `r_${x}`))) : m.unknown.length ? `${t('unsureBecause')} ${m.unknown.map((x) => t(x === 'money' && r.cost.least !== null ? 'u_purse' : `u_${x}`)).join(', ')}` : '');
 
 export function WorkPage({ shell, p }: { shell: Shell; p: PageProps | null }) {
   const i18n = useI18n();

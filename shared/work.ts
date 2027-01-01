@@ -18,7 +18,7 @@ export function match(r: Route, a: Answers, today: Day): Match {
   if (r.sex !== 'any') put('sex', a.sex && a.sex === r.sex ? true : a.sex ? false : null);
   if (r.ages) put('age', a.born ? yearsBetween(a.born, today) >= r.ages[0] && (r.ages[1] === null || yearsBetween(a.born, today) <= r.ages[1]) : null);
   if (r.school !== 0) put('school', r.school === null || a.school === null ? null : a.school >= r.school);
-  put('money', a.money === null || r.cost.least === null ? null : a.money >= r.cost.least);
+  put('money', r.cost.most === 0 ? true : a.money === null || r.cost.least === null ? null : a.money >= r.cost.least);
   if (r.talk !== 'none') put('talk', a.talk === null ? null : a.talk !== 'none');
   return { verdict: no.length ? 'no' : unknown.length ? 'unknown' : 'yes', no, unknown };
 }
