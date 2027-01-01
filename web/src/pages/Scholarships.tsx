@@ -1,16 +1,17 @@
 import { useMemo, useState, type MouseEvent, type ReactNode } from 'react';
-import { byId, CATALOGUE, clockOf, statusOf, type Listed, type Status } from '../../../shared/catalogue.js';
+import { clockOf, statusOf, type Listed, type Status } from '../../../shared/catalogue.js';
 import { check, LEVELS, NO_PROFILE, sumUp, withCountries, type Finding, type Level, type Verdict } from '../../../shared/check.js';
-import { addDays, today as dhakaToday } from '../../../shared/dates.js';
+import { addDays, daysTo, today as dhakaToday } from '../../../shared/dates.js';
 import { GUIDE, guideFor, type Guide } from '../../../shared/guide.js';
 import type { Data } from '../api.js';
 import { remember, type Shell } from '../App.js';
 import { Stamp } from '../Envelope.js';
 import { saveDeadlines } from '../files.js';
 import { useI18n, type I18n } from '../i18n.js';
+import { useLists, useSite } from '../site.js';
 import { Icon, Tabs, useSay } from '../ui.js';
-import { daysTo, type PageProps } from './Desk.js';
-import { Door } from './Front.js';
+import type { PageProps } from './Desk.js';
+import { Report, WhatsApp } from './Tell.js';
 
 /** Signed in, `p` checks the rules and starts envelopes. Signed out, the same pages can be read and shared. */
 interface Props { shell: Shell; p: PageProps | null; onJoin?: () => void }
@@ -97,6 +98,7 @@ export function Rows({ list, shell, today, d, level }: { list: Listed[]; shell: 
 export function Find({ shell, p }: Props) {
   const i18n = useI18n();
   const { t, num, monthName } = i18n;
+  const { scholarships } = useLists();
   const d = p?.d;
   const today = d?.today ?? dhakaToday();
   const [level, setLevel] = useState<Level>(() => firstLevel(d));
@@ -107,16 +109,16 @@ export function Find({ shell, p }: Props) {
   const rank: Record<Status, number> = { open: 0, soon: 1, varies: 2, closed: 3 };
   const list = useMemo(() => {
     const asked = look.normalize('NFC').toLowerCase().split(/\s+/).filter(Boolean);
-    return CATALOGUE.filter((c) => c.levels.includes(level)).map((c) => ({ c, status: statusOf(c, today), ...judge(c, level, d, today) }))
+    return scholarships.filter((c) => c.levels.includes(level)).map((c) => ({ c, status: statusOf(c, today), ...judge(c, level, d, today) }))
       .filter(({ c }) => { const text = withCountries(`${c.name} ${c.country.bn} ${c.country.en} ${c.id}`).normalize('NFC').toLowerCase(); return asked.every((w) => text.includes(w)); })
       .filter((x) => only === 'all' || (only === 'open' ? x.status !== 'closed' : x.verdict !== 'no'))
       .sort((a, b) => rank[a.status] - rank[b.status] || (a.status === 'open' ? a.c.deadline!.day.localeCompare(b.c.deadline!.day) : 0) || wait(a.c, today) - wait(b.c, today));
-  }, [look, only, level, d, today]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [look, only, level, d, today, scholarships]); // eslint-disable-line react-hooks/exhaustive-deps
   const pick = (l: Level) => { remember('level', l); setLevel(l); };
   const month = Number(today.slice(5, 7));
   return (
     <>
-      <header className="head"><div><h1>{t('findTitle', { n: num(CATALOGUE.length) })}</h1><p>{d ? t(known ? 'checkedFor' : 'fillMe') : t('findPublic')} {d && !known && <button className="link" onClick={() => shell.go('/me')}>{t('me')}</button>}</p></div>
+      <header className="head"><div><h1>{t('findTitle', { n: num(scholarships.length) })}</h1><p>{d ? t(known ? 'checkedFor' : 'fillMe') : t('findPublic')} {d && !known && <button className="link" onClick={() => shell.go('/me')}>{t('me')}</button>}</p></div>
         <Tabs label={t('level')} value={level} onChange={pick} options={LEVELS.map((l) => [l, t(`l_${l}`)])} /></header>
       <div className="sieve">
         <input type="search" aria-label={t('search')} placeholder={t('search')} value={look} onChange={(e) => setLook(e.target.value)} />
@@ -144,7 +146,8 @@ export function Detail({ id, shell, p, onJoin }: Props & { id: string }) {
   const rule = useRules();
   const d = p?.d;
   const today = d?.today ?? dhakaToday();
-  const c = byId(id);
+  const c = useLists().scholarships.find((x) => x.id === id);
+  const fix = useSite().site.fixes[id];
   const [level, setLevel] = useState<Level>(() => { const l = firstLevel(d); return !c || c.levels.includes(l) ? l : c.levels[0]!; });
   if (!c) return <p className="empty">{t('e_not_found')} <Go to="/find" shell={shell}>{t('find')}</Go></p>;
   const status = statusOf(c, today);
@@ -175,11 +178,11 @@ export function Detail({ id, shell, p, onJoin }: Props & { id: string }) {
         <div><h1>{c.name}</h1><p>{join(c.country[lang], c.length[lang])}</p></div></header>
       <div className="strip"><p><b data-urgent={s.urgent}>{join(s.text, ' ').trim()}</b> {c.when[lang]}</p>
         {live && <p>{live.clock ? t('deadlineAt', { d: day(live.day), c: clock(live.clock) }) : t('hourUnknown')}{c.expected && ` ${t('expectedNote')}`}</p>}
-        {c.later?.filter((l) => l.day >= today).map((l) => <p key={l.day}>{l.what[lang]}, {t('untilClock', { d: day(l.day), c: clock(clockOf(l)) })}</p>)}</div>
+        {c.later?.filter((l) => l.day >= today).map((l) => <p key={l.day}>{l.what[lang]}, {t('untilClock', { d: day(l.day), c: clock(clockOf(l)) })}</p>)}{fix?.note.bn && <p><b>{t('newerNote')}:</b> {(lang === 'en' && fix.note.en) || fix.note.bn}</p>}</div>
       <div className="row">
         {taken ? <Go to={`/a/${taken.id}`} shell={shell} className="main">{t('openTaken')}</Go> : <button className="main" disabled={p?.busy} onClick={() => void take()}>{t('take')}</button>}
         {dates.length > 0 && <button className="quiet line" onClick={() => saveDeadlines(dates)}><Icon name="day" /> {t('calendar')}</button>}
-        <button className="quiet line" onClick={() => void share()}><Icon name="copy" /> {t('shareLink')}</button></div>
+        <button className="quiet line" onClick={() => void share()}><Icon name="copy" /> {t('shareLink')}</button><WhatsApp text={`${c.name}, ${c.country[lang]}\n${s.text}`} path={`/s/${c.id}`} /></div>
       <div className="detail">
         <div>
           <section><header className="head"><h2>{t('f1')}</h2>{c.levels.length > 1 && <Tabs label={t('level')} value={level} onChange={setLevel} options={c.levels.map((l) => [l, t(`l_${l}`)])} />}</header>
@@ -194,6 +197,7 @@ export function Detail({ id, shell, p, onJoin }: Props & { id: string }) {
           <section><h2>{t('needs')}</h2><ul className="needs">{numbered.map((i, n) => { const g = guideFor(i.kind, i.title); return <li key={n}><Stamp kind={i.kind} state="ready" /><span>{i.title}{g && <Go to={`/guide/${g.id}`} shell={shell}>{t('howToGet')}</Go>}</span></li>; })}</ul></section>
           <section><h2>{t('officialPage')}</h2><ul className="links"><li><a href={c.source} target="_blank" rel="noopener noreferrer"><Icon name="out" /> {new URL(c.source).hostname.replace(/^www\./, '')}</a></li>
             {c.more?.map((m) => <li key={m.link}><a href={m.link} target="_blank" rel="noopener noreferrer"><Icon name="out" /> {m.title[lang]}</a></li>)}</ul><small>{join(t('checkedOn', { d: day(c.checked) }), t('rulesNote'))}</small></section>
+          <Report about={c.id} />
         </aside>
       </div>
     </>
@@ -216,20 +220,5 @@ export function GuidePage({ open }: { open: string | null }) {
   );
 }
 
-/** The pages anyone can open from a shared link. */
-export function Public({ page, id, shell }: { page: string; id: string | null; shell: Shell }) {
-  const { t } = useI18n();
-  const [ask, setAsk] = useState<'login' | 'signup' | 'recover' | null>(null);
-  const at = (x: string) => (page === x || (x === 'find' && page === 's') ? 'page' as const : undefined);
-  return (
-    <div className="inside">
-      <header className="bar"><Go to="/" shell={shell} className="logo">{t('app')}</Go>
-        <nav><button aria-current={at('find')} onClick={() => shell.go('/find')}><Icon name="find" />{t('find')}</button><button aria-current={at('guide')} onClick={() => shell.go('/guide')}><Icon name="papers" />{t('guide')}</button></nav>
-        <span className="row tools"><button className="icon" aria-label={t('theme')} title={t('theme')} onClick={shell.toggleTheme}><Icon name="moon" /></button><button className="quiet" onClick={shell.toggleLang}>{t('language')}</button><button className="quiet" onClick={() => setAsk('login')}>{t('login')}</button></span></header>
-      <main className="page">{page === 's' && id ? <Detail key={id} id={id} shell={shell} p={null} onJoin={() => setAsk('signup')} /> : page === 'guide' ? <GuidePage open={id} /> : <Find shell={shell} p={null} />}</main>
-      {ask && <Door ask={ask} setAsk={setAsk} shell={shell} />}
-    </div>
-  );
-}
-export const soonest = (today: string, n: number) => CATALOGUE.filter((c) => statusOf(c, today) === 'open' || (c.opens && c.opens > today && c.opens <= addDays(today, 60)))
+export const soonest = (list: Listed[], today: string, n: number) => list.filter((c) => statusOf(c, today) === 'open' || (c.opens && c.opens > today && c.opens <= addDays(today, 60)))
   .sort((a, b) => (statusOf(a, today) === 'open' ? a.deadline!.day : a.opens!).localeCompare(statusOf(b, today) === 'open' ? b.deadline!.day : b.opens!)).slice(0, n);

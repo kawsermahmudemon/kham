@@ -3,6 +3,8 @@
  * PGlite (PostgreSQL compiled to WebAssembly) in a local folder when it is not. Both run the same SQL.
  */
 import { mkdirSync } from 'node:fs';
+import { FIRST_JOBS } from '../shared/first-jobs.js';
+import { lastDay } from '../shared/jobs.js';
 
 export type Row = Record<string, unknown>;
 export interface Sql {
@@ -119,6 +121,49 @@ const MIGRATIONS: string[][] = [
       created_at timestamptz not null default now())`,
     `create index costs_of on costs (application_id)`,
   ],
+  [
+    `alter table applications drop constraint applications_level_check`,
+    `alter table applications add constraint applications_level_check check (level in ('bachelor', 'master', 'phd', 'work'))`,
+    `alter table users add column role text not null default 'member' check (role in ('member', 'editor', 'owner'))`,
+    `create table jobs (
+      id uuid primary key default gen_random_uuid(),
+      state text not null default 'draft' check (state in ('draft', 'live', 'closed')),
+      data jsonb not null,
+      last_day text,
+      created_at timestamptz not null default now(),
+      updated_at timestamptz not null default now())`,
+    `create index jobs_live on jobs (state, last_day)`,
+    `create table notices (
+      link text primary key,
+      title text not null,
+      day text not null,
+      handled boolean not null default false,
+      found_at timestamptz not null default now())`,
+    `create table reports (
+      id uuid primary key default gen_random_uuid(),
+      about text not null,
+      kind text not null check (kind in ('wrong', 'over', 'scam', 'other')),
+      text text not null,
+      contact text not null default '',
+      done boolean not null default false,
+      at timestamptz not null default now())`,
+    `create table fixes (
+      about text primary key,
+      data jsonb not null,
+      updated_at timestamptz not null default now())`,
+    `create table settings (
+      one boolean primary key default true check (one),
+      data jsonb not null)`,
+    `create table log (
+      id bigint generated always as identity primary key,
+      at timestamptz not null default now(),
+      who text not null,
+      did text not null,
+      about text not null default '')`,
+    `create table cvs (
+      user_id uuid primary key references users on delete cascade,
+      data jsonb not null)`,
+  ],
 ];
 
 async function migrate(db: Db): Promise<void> {
@@ -129,6 +174,7 @@ async function migrate(db: Db): Promise<void> {
     const [row] = await sql<{ version: number }>('select version from schema_version');
     const from = row?.version ?? 0;
     for (const step of MIGRATIONS.slice(from)) for (const statement of step) await sql(statement);
+    if (from < 3) for (const j of FIRST_JOBS) await sql(`insert into jobs (state, data, last_day) values ('live', $1, $2)`, [JSON.stringify(j), lastDay(j)]);
     if (!row) await sql('insert into schema_version values ($1)', [MIGRATIONS.length]);
     else if (from < MIGRATIONS.length) await sql('update schema_version set version = $1', [MIGRATIONS.length]);
   });

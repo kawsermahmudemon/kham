@@ -5,15 +5,20 @@ import { secureHeaders } from 'hono/secure-headers';
 import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import { CATALOGUE } from '../shared/catalogue.js';
-import { CONTACT_STATES, ITEM_KINDS, LEVELS, NO_PROFILE, STAGES, STATES, type ContactState, type ItemKind, type Level, type Profile, type Stage, type State } from '../shared/check.js';
+import { NO_CV, type Cv } from '../shared/cv.js';
+import { CvBody } from '../shared/schemas.js';
+import { routeById } from '../shared/routes.js';
+import { AIMS, CONTACT_STATES, ITEM_KINDS, NO_PROFILE, STAGES, STATES, type ContactState, type Aim, type ItemKind, type Profile, type Stage, type State } from '../shared/check.js';
 import { isDay, today } from '../shared/dates.js';
 import { accounts } from './accounts.js';
+import { admin } from './admin.js';
 import { address, limit, signOut, type User } from './auth.js';
 import type { Db, Sql } from './db.js';
 import { body, Refusal } from './http.js';
+import { site } from './site.js';
 
 export interface Paper { id: string; kind: ItemKind; title: string; state: State; expires: string | null; note: string }
-export interface Application { id: string; listed: string | null; name: string; country: string; place: string; level: Level; link: string; deadline: string | null; clock: string; stage: Stage; postedOn: string | null; note: string }
+export interface Application { id: string; listed: string | null; name: string; country: string; place: string; level: Aim; link: string; deadline: string | null; clock: string; stage: Stage; postedOn: string | null; note: string }
 export interface Item { id: string; applicationId: string; kind: ItemKind; title: string; state: State; who: string; paperId: string | null; essayId: string | null; ord: number }
 export interface Essay { id: string; applicationId: string | null; title: string; question: string; max: number; maxBy: 'words' | 'letters'; body: string; rev: number; token: string | null; updatedAt: string; open: number }
 export interface Contact { id: string; applicationId: string; name: string; place: string; email: string; note: string; state: ContactState; sentOn: string | null }
@@ -32,12 +37,14 @@ const score = (top: number) => z.number().min(0).max(top).nullable();
 const ProfileBody = z.object({
   born: day.nullable(), hsc: score(5), bachelor: score(4), bachelorDone: day.nullable(), master: score(4), masterDone: day.nullable(),
   workHours: z.number().int().min(0).max(200_000).nullable(), ielts: score(9), passportUntil: day.nullable(),
+  sex: z.enum(['f', 'm']).nullable().default(null), school: z.union([z.literal(0), z.literal(10), z.literal(12), z.literal(16)]).nullable().default(null),
+  money: z.number().int().min(0).max(100_000_000).nullable().default(null), talk: z.enum(['none', 'learn', 'have']).nullable().default(null),
 });
 const PaperBody = z.object({ kind: z.enum(ITEM_KINDS), title: need(100), state: z.enum(STATES), expires: day.nullable(), note: text(300) });
 const AppBody = z.object({
-  name: need(120), country: text(80), place: text(160), level: z.enum(LEVELS), link, deadline: day.nullable(), clock, stage: z.enum(STAGES), note: text(2000),
+  name: need(120), country: text(80), place: text(160), level: z.enum(AIMS), link, deadline: day.nullable(), clock, stage: z.enum(STAGES), note: text(2000),
 });
-const NewApp = AppBody.omit({ stage: true }).extend({ listed: text(40).nullable(), items: z.array(z.object({ kind: z.enum(ITEM_KINDS), title: need(100) })).max(40) });
+const NewApp = AppBody.omit({ stage: true }).extend({ listed: text(60).nullable(), items: z.array(z.object({ kind: z.enum(ITEM_KINDS), title: need(100) })).max(40) });
 const ItemBody = z.object({ kind: z.enum(ITEM_KINDS), title: need(100), state: z.enum(STATES), who: text(100), paperId: z.uuid().nullable(), essayId: z.uuid().nullable() });
 const EssayBody = z.object({ applicationId: z.uuid().nullable(), title: need(120), question: text(1000), max: z.number().int().min(0).max(100_000), maxBy: z.enum(['words', 'letters']) });
 
@@ -60,7 +67,7 @@ export function createApp(db: Db) {
   app.use(secureHeaders());
   app.use(csrf());
   app.use(bodyLimit({ maxSize: 512 * 1024, onError: (c) => c.json({ error: 'invalid' }, 413) }));
-  app.use(async (c, next) => { await next(); c.header('Cache-Control', 'no-store'); });
+  app.use(async (c, next) => { await next(); if (!c.res.headers.has('Cache-Control')) c.header('Cache-Control', 'no-store'); });
   app.onError((e, c) => {
     if (e instanceof Refusal) return c.json({ error: e.code }, e.status);
     if ('getResponse' in e) return (e as unknown as { getResponse(): Response }).getResponse();
@@ -70,6 +77,8 @@ export function createApp(db: Db) {
   app.notFound((c) => c.json({ error: 'not_found' }, 404));
   app.get('/health', async (c) => { await db.sql('select 1'); return c.json({ ok: true }); });
   const signedIn = accounts(app, db);
+  site(app, db);
+  admin(app, db, signedIn);
 
   const param = (c: Context, name = 'id'): string => {
     const id = c.req.param(name) ?? '';
@@ -110,7 +119,7 @@ export function createApp(db: Db) {
   const me = (c: Ctx) => c.get('user').id;
 
   mine.get('/', async (c) => {
-    const [profile, papers, applications, items, essays, contacts, costs] = await Promise.all([
+    const [profile, papers, applications, items, essays, contacts, costs, cv] = await Promise.all([
       db.sql<{ data: Profile }>('select data from profiles where user_id = $1', [me(c)]),
       db.sql<Paper>(`select ${PAPER} from papers where user_id = $1 order by created_at`, [me(c)]),
       db.sql<Application>(`select ${APP} from applications where user_id = $1 order by deadline nulls last, created_at`, [me(c)]),
@@ -118,8 +127,24 @@ export function createApp(db: Db) {
       db.sql<Essay>(`select ${ESSAY} from essays where user_id = $1 order by updated_at desc`, [me(c)]),
       db.sql<Contact>(`select ${CONTACT} from contacts x join applications a on a.id = x.application_id where a.user_id = $1 order by x.created_at`, [me(c)]),
       db.sql<Cost>(`select ${COST} from costs x join applications a on a.id = x.application_id where a.user_id = $1 order by x.created_at`, [me(c)]),
+      db.sql<{ data: Cv }>('select data from cvs where user_id = $1', [me(c)]),
     ]);
-    return c.json({ user: c.get('user'), today: today(), profile: { ...NO_PROFILE, ...profile[0]?.data }, papers, applications, items, essays, contacts, costs });
+    return c.json({ user: c.get('user'), today: today(), profile: { ...NO_PROFILE, ...profile[0]?.data }, papers, applications, items, essays, contacts, costs, cv: { ...NO_CV, ...cv[0]?.data } });
+  });
+  /** Everything about the person in one file, for themselves. */
+  mine.get('/export', async (c) => {
+    const all = (q: string) => db.sql(q, [me(c)]);
+    const [user, profile, cv, papers, applications, items, essays, versions, comments, contacts, costs] = await Promise.all([
+      all('select name, email, created_at from users where id = $1'), all('select data from profiles where user_id = $1'), all('select data from cvs where user_id = $1'), all('select * from papers where user_id = $1'), all('select * from applications where user_id = $1'),
+      all('select i.* from items i join applications a on a.id = i.application_id where a.user_id = $1'), all('select * from essays where user_id = $1'), all('select v.* from versions v join essays e on e.id = v.essay_id where e.user_id = $1'),
+      all('select c.* from comments c join essays e on e.id = c.essay_id where e.user_id = $1'), all('select x.* from contacts x join applications a on a.id = x.application_id where a.user_id = $1'), all('select x.* from costs x join applications a on a.id = x.application_id where a.user_id = $1'),
+    ]);
+    return c.json({ madeOn: today(), user: user[0], profile: profile[0]?.data ?? null, cv: cv[0]?.data ?? null, papers, applications, items, essays, versions, comments, contacts, costs });
+  });
+  mine.put('/cv', async (c) => {
+    const b = await body(c, CvBody);
+    await db.sql('insert into cvs values ($1, $2) on conflict (user_id) do update set data = excluded.data', [me(c), JSON.stringify(b)]);
+    return c.json({ ok: true });
   });
   mine.delete('/', async (c) => {
     await db.sql('delete from users where id = $1', [me(c)]);
@@ -150,17 +175,24 @@ export function createApp(db: Db) {
   const SHELF = new Set<ItemKind>(['passport', 'transcript', 'certificate', 'language', 'cv', 'health', 'photo']);
   mine.post('/applications', async (c) => {
     const b = await body(c, NewApp);
-    if (b.listed && !CATALOGUE.some((x) => x.id === b.listed)) throw new Refusal(400, 'invalid');
+    if (b.listed) {
+      // A scholarship, a way to work abroad (w:) or a vacancy (j:).
+      const [, kind, key] = /^(?:(w|j):)?(.+)$/.exec(b.listed)!;
+      const known = kind === 'w' ? routeById(key) : kind === 'j' ? z.uuid().safeParse(key).success && (await db.sql(`select id from jobs where id = $1 and state <> 'draft'`, [key]))[0] : CATALOGUE.some((x) => x.id === key);
+      if (!known) throw new Refusal(400, 'invalid');
+    }
     const id = await db.tx(async (sql) => {
       const [a] = await sql<{ id: string }>('insert into applications (user_id, listed, name, country, place, level, link, deadline, clock, note) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) returning id',
         [me(c), b.listed, b.name, b.country, b.place, b.level, b.link, b.deadline, b.clock, b.note]);
       const papers = await sql<Paper>(`select ${PAPER} from papers where user_id = $1 order by created_at`, [me(c)]);
       const taken = new Set<string>();
+      // A certificate for sewing is not the one from the university, so for work the names must agree.
+      const byTitle = (kind: ItemKind) => b.level === 'work' && kind === 'certificate';
       for (const [ord, i] of b.items.entries()) {
         let paperId: string | null = null;
         let essayId: string | null = null;
         if (SHELF.has(i.kind)) {
-          paperId = papers.find((p) => p.kind === i.kind && !taken.has(p.id))?.id
+          paperId = papers.find((p) => p.kind === i.kind && !taken.has(p.id) && (!byTitle(i.kind) || p.title === i.title))?.id
             ?? (await sql<{ id: string }>('insert into papers (user_id, kind, title) values ($1, $2, $3) returning id', [me(c), i.kind, i.title]))[0]!.id;
           taken.add(paperId);
         }

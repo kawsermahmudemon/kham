@@ -1,10 +1,11 @@
 import type { Application, Comment, Contact, Cost, Essay, Item, Paper, Version } from '../../server/app.js';
 import type { Profile } from '../../shared/check.js';
+import type { Cv } from '../../shared/cv.js';
 
 export type { Application, Comment, Contact, Cost, Essay, Item, Paper, Profile, Version };
 export interface Data {
-  user: { id: string; name: string; email: string; demo: boolean }; today: string; profile: Profile;
-  papers: Paper[]; applications: Application[]; items: Item[]; essays: Essay[]; contacts: Contact[]; costs: Cost[];
+  user: { id: string; name: string; email: string; demo: boolean; role: 'member' | 'editor' | 'owner' }; today: string; profile: Profile;
+  papers: Paper[]; applications: Application[]; items: Item[]; essays: Essay[]; contacts: Contact[]; costs: Cost[]; cv: Cv;
 }
 
 export class ApiError extends Error {

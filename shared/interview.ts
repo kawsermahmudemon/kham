@@ -16,3 +16,15 @@ export const QUESTIONS = [
   Q('বিদেশে একা থাকা কীভাবে সামলাবেন?', 'How will you cope with living abroad alone?', 'আগে কোথাও মানিয়ে নেওয়ার একটা ঘটনা বলুন।', 'Tell them about a time you settled in somewhere new.'),
   Q('আমাদের কাছে আপনার কোনো প্রশ্ন আছে?', 'Do you have questions for us?', 'দুটো প্রশ্ন নিয়ে যান, যার উত্তর সাইটে নেই।', 'Bring two that the website does not answer.'),
 ];
+
+/** What employers and recruiters ask people going abroad to work. */
+export const WORK_QUESTIONS = [
+  Q('আপনি কী কাজ পারেন?', 'What work can you do?', 'কাজের নাম, কত বছর, কোন মেশিন বা যন্ত্র। ছোট আর সোজা করে।', 'The work, how many years, which machines or tools. Short and plain.'),
+  Q('আগের চাকরিতে দিনে কী কী করতেন?', 'What did you do each day in your last job?', 'সকাল থেকে শেষ পর্যন্ত ধাপে ধাপে বলুন। যে সত্যিই কাজ করেছে সে-ই এটা পারে।', 'Go through the day step by step. Only someone who did the work can.'),
+  Q('আগের চাকরি কেন ছাড়লেন, বা ছাড়ছেন?', 'Why did you leave, or why are you leaving?', 'মালিকের নিন্দা করবেন না। বেশি আয় বা নতুন কাজ শেখার কথা বলুন।', 'Do not speak badly of the owner. Say you want to earn more or learn more.'),
+  Q('দিনে ৮ ঘণ্টা দাঁড়িয়ে, দরকারে ওভারটাইম করতে পারবেন?', 'Can you stand 8 hours a day, with overtime when needed?', 'পারলে হ্যাঁ বলুন, না পারলে এখনই বলুন। ওখানে গিয়ে বললে দেরি হয়ে যায়।', 'Say yes if you can. If not, say so now; over there it is too late.'),
+  Q('কাজে দুর্ঘটনা হলে কী করবেন?', 'What do you do if there is an accident at work?', 'আগে মেশিন বন্ধ, তারপর সুপারভাইজারকে ডাকা, তারপর সাহায্য।', 'Stop the machine first, call the supervisor, then help.'),
+  Q('পরিবার ছেড়ে ২-৩ বছর থাকতে পারবেন?', 'Can you be away from your family for 2 or 3 years?', 'বাড়িতে কে কী সামলাবে সেটা ঠিক করা আছে, এটুকু বলুন।', 'Say that it is settled who looks after what at home.'),
+  Q('বেতন কত আশা করেন?', 'What pay do you expect?', 'চুক্তিতে যা লেখা সেটাই বলুন, আর ওভারটাইমের হিসাব জিজ্ঞেস করুন।', 'Say what the contract says, and ask how overtime is counted.'),
+  Q('আপনার কোনো প্রশ্ন আছে?', 'Do you have any questions?', 'থাকার জায়গা, ছুটি, চিকিৎসা আর বেতন কোন তারিখে দেয়, এগুলো জিজ্ঞেস করুন।', 'Ask about housing, leave, medical care and the day wages are paid.'),
+];

@@ -5,6 +5,9 @@ import type { Day } from './dates.js';
 
 export const LEVELS = ['bachelor', 'master', 'phd'] as const;
 export type Level = (typeof LEVELS)[number];
+/** What an envelope is for. 'work' is a job abroad. */
+export const AIMS = [...LEVELS, 'work'] as const;
+export type Aim = (typeof AIMS)[number];
 
 /** Everything is optional. What is not filled in makes an answer "not known", never "no". */
 export interface Profile {
@@ -20,8 +23,14 @@ export interface Profile {
   workHours: number | null;
   ielts: number | null;
   passportUntil: Day | null;
+  /** For work abroad: four answers that decide which ways are open. */
+  sex: 'f' | 'm' | null;
+  school: 0 | 10 | 12 | 16 | null;
+  /** What can be spent before leaving, in taka. */
+  money: number | null;
+  talk: 'none' | 'learn' | 'have' | null;
 }
-export const NO_PROFILE: Profile = { born: null, hsc: null, bachelor: null, bachelorDone: null, master: null, masterDone: null, workHours: null, ielts: null, passportUntil: null };
+export const NO_PROFILE: Profile = { born: null, hsc: null, bachelor: null, bachelorDone: null, master: null, masterDone: null, workHours: null, ielts: null, passportUntil: null, sex: null, school: null, money: null, talk: null };
 
 export type Rule =
   | { rule: 'under'; age: number }
@@ -84,7 +93,7 @@ export function sumUp(findings: Finding[]): Verdict {
 
 // The envelope ------------------------------------------------------------------------------------
 
-export const ITEM_KINDS = ['form', 'passport', 'transcript', 'certificate', 'essay', 'letter', 'language', 'cv', 'health', 'photo', 'other'] as const;
+export const ITEM_KINDS = ['form', 'passport', 'transcript', 'certificate', 'essay', 'letter', 'language', 'cv', 'health', 'photo', 'contract', 'visa', 'card', 'other'] as const;
 export type ItemKind = (typeof ITEM_KINDS)[number];
 export const STATES = ['todo', 'waiting', 'ready'] as const;
 export type State = (typeof STATES)[number];

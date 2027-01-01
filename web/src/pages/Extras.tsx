@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { CONTACT_STATES, type ContactState } from '../../../shared/check.js';
-import { QUESTIONS } from '../../../shared/interview.js';
+import { QUESTIONS, WORK_QUESTIONS } from '../../../shared/interview.js';
 import type { Contact, Cost } from '../api.js';
 import { useI18n } from '../i18n.js';
 import { Check, Field, Form, Icon, Sheet } from '../ui.js';
-import { daysTo, type PageProps } from './Desk.js';
+import { daysTo } from '../../../shared/dates.js';
+import type { PageProps } from './Desk.js';
 
 type Of = PageProps & { appId: string };
 
@@ -70,9 +71,10 @@ function CostForm({ send, busy, appId, old, onClose }: Omit<Of, 'shell' | 'd'> &
 
 const SECONDS = 120;
 /** One question at a time, with two minutes to answer out loud. */
-export function Practise() {
+export function Practise({ work }: { work: boolean }) {
+  const asked = work ? WORK_QUESTIONS : QUESTIONS;
   const { t, lang, num } = useI18n();
-  const [order] = useState(() => QUESTIONS.map((_, i) => i).sort(() => Math.random() - 0.5));
+  const [order] = useState(() => asked.map((_, i) => i).sort(() => Math.random() - 0.5));
   const [at, setAt] = useState(-1);
   const [end, setEnd] = useState(0);
   const [left, setLeft] = useState(SECONDS);
@@ -83,7 +85,7 @@ export function Practise() {
     return () => clearInterval(timer);
   }, [end]);
   const ask = () => { setAt((at + 1) % order.length); setEnd(Date.now() + SECONDS * 1000); setLeft(SECONDS); setTip(false); };
-  const q = at < 0 ? null : QUESTIONS[order[at]!]!;
+  const q = at < 0 ? null : asked[order[at]!]!;
   return (
     <div className="extra"><h2>{t('practise')}</h2>
       {q ? <><p className="ask">{q.ask[lang]}</p><p className="clock" role="timer">{left ? `${num(Math.floor(left / 60))}:${num(Math.floor((left % 60) / 10))}${num(left % 10)}` : t('timeUp')}</p>{tip && <p className="note">{q.tip[lang]}</p>}</> : <p className="hint">{t('practiseText')}</p>}

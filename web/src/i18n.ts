@@ -1,9 +1,11 @@
 import { createContext, useContext } from 'react';
+import { WORK_WORDS } from './words-work.js';
 
 export type Lang = 'bn' | 'en';
 
 /** Every sentence on the page: Bangla first, then English. */
 const WORDS = {
+  ...WORK_WORDS,
   app: ['খাম', 'Kham'],
   hero: ['সব টিকিট বসলে তবেই খাম যাবে', 'The envelope goes when every stamp is on it'],
   heroText: ['বৃত্তির প্রতিটা আবেদন একটা খাম, প্রতিটা কাগজ একটা ডাকটিকিট। কোনটা বাকি, কোনটার মেয়াদ শেষ হচ্ছে, কবে পাঠাতে হবে, এক নজরে দেখুন।',
@@ -17,7 +19,7 @@ const WORDS = {
   recoveryTitle: ['কোডটা লিখে রাখুন', 'Write this code down'], recoveryText: ['পাসওয়ার্ড ভুলে গেলে এই কোড ছাড়া ঢোকা যাবে না। এটা আর দেখানো হবে না।', 'If you forget your password this code is the only way back in. It will not be shown again.'], written: ['লিখে রেখেছি', 'I wrote it down'],
   desk: ['টেবিল', 'Desk'], find: ['বৃত্তি', 'Scholarships'], papers: ['কাগজ', 'Papers'], write: ['লেখা', 'Writing'], me: ['আমি', 'Me'], theme: ['রং বদলান', 'Change colours'], language: ['English', 'বাংলা'],
   // desk
-  onDesk: ['টেবিলে', 'On the desk'], onWay: ['পাঠানো হয়েছে', 'Posted'], ended: ['শেষ হয়েছে', 'Finished'], newApp: ['নতুন খাম', 'New envelope'], emptyDesk: ['টেবিল খালি। "বৃত্তি" পাতা থেকে একটা বেছে নিন, বা নিজে একটা খাম খুলুন।', 'The desk is empty. Choose one under Scholarships, or start an envelope yourself.'], calendar: ['তারিখগুলো ক্যালেন্ডারে নিন', 'Put deadlines in my calendar'],
+  onDesk: ['টেবিলে', 'On the desk'], onWay: ['পাঠানো হয়েছে', 'Posted'], ended: ['শেষ হয়েছে', 'Finished'], newApp: ['নতুন খাম', 'New envelope'], emptyDesk: ['টেবিল খালি। একটা বৃত্তি বা চাকরি বেছে নিন, বা নিজে একটা খাম খুলুন।', 'The desk is empty. Choose a scholarship or a job, or start an envelope yourself.'], calendar: ['তারিখগুলো ক্যালেন্ডারে নিন', 'Put deadlines in my calendar'],
   daysLeft: ['আর {n} দিন', '{n} days left'], lastDay: ['আজই শেষ দিন', 'Last day'], past: ['{n} দিন আগে শেষ', 'Closed {n} days ago'], noDate: ['তারিখ জানা নেই', 'No date yet'], readyOf: ['{n}টার মধ্যে {a}টা তৈরি', '{a} of {n} ready'], untilClock: ['{d}, {c} পর্যন্ত', 'until {d}, {c}'],
   g_preparing: ['তৈরি হচ্ছে', 'Preparing'], g_posted: ['পাঠিয়েছি', 'Posted'], g_interview: ['ইন্টারভিউ', 'Interview'], g_won: ['পেয়েছি', 'Won'], g_lost: ['হয়নি', 'Not this time'], g_dropped: ['বাদ দিয়েছি', 'Dropped'],
   // one application
@@ -37,7 +39,7 @@ const WORDS = {
   nextTitle: ['এখন যা করবেন', 'What to do now'], n_finish: ['{f}: {n}টা কাগজ বাকি', '{f}: {n} papers to go'], n_renew: ['{w}: মেয়াদ শেষ হচ্ছে, {f} আবেদনের আগেই নতুন করুন', '{w} runs out. Renew it before {f}'], n_remind: ['সুপারিশপত্রের কথা মনে করান: {w}', 'Remind {w} about the reference'], n_again: ['{w} এখনও উত্তর দেননি। আরেকবার লিখুন', '{w} has not answered. Write once more'], n_later: ['{f}। {w}', '{f}. {w}'], todayWord: ['আজ', 'Today'], byDay: ['{d} পর্যন্ত', 'by {d}'],
   people: ['যাঁদের লিখেছি', 'People I wrote to'], peopleText: ['প্রফেসর বা সুপারভাইজারকে ইমেইল করলে এখানে লিখে রাখুন। ১০ দিনে উত্তর না এলে মনে করিয়ে দেবে।', 'Note each email to a professor or supervisor. After 10 days without an answer you get a reminder.'], addPerson: ['নাম যোগ করুন', 'Add a person'], c_draft: ['লিখব', 'To write'], c_sent: ['পাঠিয়েছি', 'Sent'], c_replied: ['উত্তর এসেছে', 'Answered'], c_agreed: ['রাজি', 'Agreed'], c_declined: ['রাজি নন', 'Declined'], sentOn: ['কবে পাঠিয়েছেন', 'Sent on'], sentAgo: ['{n} দিন আগে পাঠানো', 'Sent {n} days ago'], university: ['বিশ্ববিদ্যালয়', 'University'], topic: ['গবেষণার বিষয় বা নোট', 'Research topic or note'],
   costs: ['খরচ', 'Costs'], costsText: ['পরীক্ষার ফি, সত্যায়ন, কুরিয়ার: সব মিলে কত লাগছে।', 'Test fees, attestation, courier: what it adds up to.'], addCost: ['খরচ যোগ করুন', 'Add a cost'], costWhat: ['কিসের জন্য', 'What for'], taka: ['টাকা', 'Taka'], paid: ['দেওয়া হয়েছে', 'Paid'], costSum: ['মোট {a}, বাকি {b}', '{a} in total, {b} still to pay'], allCosts: ['সব খাম মিলিয়ে খরচ {a}, এখনও বাকি {b}', 'All envelopes cost {a}, with {b} still to pay'], money: ['{n} টাকা', '{n} taka'],
-  aboutIt: ['এই বৃত্তির সব তথ্য', 'All about this scholarship'], practise: ['ইন্টারভিউ অনুশীলন', 'Practise the interview'], practiseText: ['একটা প্রশ্ন আসবে, দুই মিনিটে মুখে উত্তর দিন। তারপর পরামর্শটা দেখুন।', 'You get a question. Answer out loud in two minutes, then look at the advice.'], startTalk: ['প্রশ্ন দিন', 'Ask me'], nextAsk: ['পরের প্রশ্ন', 'Next question'], showTip: ['ভালো উত্তরে কী থাকে', 'What a good answer has'], timeUp: ['সময় শেষ', 'Time is up'],
+  aboutJob: ['এই কাজের সব তথ্য', 'All about this job'], aboutIt: ['এই বৃত্তির সব তথ্য', 'All about this scholarship'], practise: ['ইন্টারভিউ অনুশীলন', 'Practise the interview'], practiseText: ['একটা প্রশ্ন আসবে, দুই মিনিটে মুখে উত্তর দিন। তারপর পরামর্শটা দেখুন।', 'You get a question. Answer out loud in two minutes, then look at the advice.'], startTalk: ['প্রশ্ন দিন', 'Ask me'], nextAsk: ['পরের প্রশ্ন', 'Next question'], showTip: ['ভালো উত্তরে কী থাকে', 'What a good answer has'], timeUp: ['সময় শেষ', 'Time is up'],
   frontList: ['আবেদন চলছে, বা শিগগির খুলবে', 'Open now, or opening soon'], frontAll: ['{n}টা বৃত্তি দেখুন', 'See all {n} scholarships'],
   checkedFor: ['আপনার তথ্য দিয়ে মিলিয়ে দেখা', 'Checked against your details'], fillMe: ['আগে "আমি" পাতায় নিজের তথ্য দিলে মিলিয়ে দেখা যাবে।', 'Fill in your details under Me to have them checked.'], v_yes: ['লেখা শর্তগুলো মেলে', 'You meet the rules listed'], v_notes: ['নিজে মিলিয়ে নিন', 'Check these yourself'], roundOver: ['এবারের সময় শেষ', 'This round is closed'], v_no: ['একটা শর্ত মেলে না', 'One rule does not fit'], v_unknown: ['আরও তথ্য লাগবে', 'More details needed'],
   rulesNote: ['শর্ত প্রতি বছর বদলায়। আবেদনের আগে সরকারি পাতা একবার পড়ে নিন।', 'Rules change every year. Read the official page before you apply.'], checkedOn: ['{d} তারিখে মিলিয়ে দেখা', 'Read on {d}'], take: ['খাম খুলুন', 'Start an envelope'], taken: ['টেবিলে আছে', 'On your desk'], notListed: ['তালিকায় নেই এমন বৃত্তিও নিজে যোগ করতে পারেন।', 'You can also add one that is not on this list.'],
@@ -77,7 +79,8 @@ function bangla(clock: string): string {
 /** Short enough for twelve in a row on a phone. */
 const SHORT = ['জানু', 'ফেব', 'মার্চ', 'এপ্রি', 'মে', 'জুন', 'জুলা', 'আগ', 'সেপ্ট', 'অক্টো', 'নভে', 'ডিসে'];
 
-export function makeI18n(lang: Lang) {
+/** `name` is the owner's own name for the site, when there is one. */
+export function makeI18n(lang: Lang, name?: { bn: string; en: string }) {
   const locale = lang === 'bn' ? 'bn-BD' : 'en-GB';
   const utc = (day: string) => new Date(`${day.length === 7 ? `${day}-01` : day}T00:00:00Z`);
   const date = (o: Intl.DateTimeFormatOptions) => {
@@ -86,13 +89,13 @@ export function makeI18n(lang: Lang) {
   };
   const num = (n: number, digits = 2) => new Intl.NumberFormat(lang === 'bn' ? 'bn-BD' : 'en-IN', { maximumFractionDigits: digits }).format(n);
   const t = (word: Word, values: Record<string, string | number> = {}): string =>
-    WORDS[word][lang === 'bn' ? 0 : 1].replace(/\{(\w+)\}/g, (_, k: string) => String(values[k] ?? ''));
+    (word === 'app' && (name?.[lang] || name?.bn || name?.en) ? (name[lang] || name.bn || name.en) : WORDS[word][lang === 'bn' ? 0 : 1]).replace(/\{(\w+)\}/g, (_, k: string) => String(values[k] ?? ''));
   return {
     lang, t, num,
     /** Joins short sentences with the right full stop. */
     join: (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(lang === 'bn' ? '। ' : '. '),
     clock: (c: string) => (lang === 'bn' ? bangla(c) : new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit', timeZone: 'UTC' }).format(new Date(`2000-01-01T${c}:00Z`))),
-    day: date({ day: 'numeric', month: 'long' }), dayShort: date({ day: 'numeric', month: 'short' }),
+    day: date({ day: 'numeric', month: 'long' }), dayYear: date({ day: 'numeric', month: 'long', year: 'numeric' }), dayShort: date({ day: 'numeric', month: 'short' }),
     weekday: date({ weekday: 'long' }), monthName: (day: string, short = false) => (short && lang === 'bn' ? SHORT[Number(day.slice(5, 7)) - 1]! : date({ month: short ? 'short' : 'long' })(day)), month: date({ month: 'long', year: 'numeric' }),
     moment: (iso: string) => {
       const local = new Date(new Date(iso).getTime() + 6 * 3600_000).toISOString();

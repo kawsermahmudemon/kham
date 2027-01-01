@@ -1,5 +1,6 @@
 /** What to do next, from everything on the desk. The nearest date comes first. */
 import { byId } from './catalogue.js';
+import { routeById } from './routes.js';
 import { isReady, type ContactState, type ItemKind, type Stage, type State } from './check.js';
 import { addDays, type Day } from './dates.js';
 
@@ -40,7 +41,7 @@ export function nextUp(d: Desk, most = 5): Next[] {
   }
   for (const a of d.applications.filter((x) => x.stage === 'preparing' || x.stage === 'posted' || x.stage === 'interview')) {
     for (const c of d.contacts) if (c.applicationId === a.id && c.state === 'sent' && c.sentOn && addDays(c.sentOn, WAIT) <= d.today) out.push({ do: 'again', day: d.today, what: c.name, for: a.name, go: `/a/${a.id}` });
-    for (const l of byId(a.listed)?.later ?? []) if (l.day >= d.today && l.day <= addDays(d.today, 60)) out.push({ do: 'later', day: l.day, what: l.what, for: a.name, go: `/a/${a.id}` });
+    for (const l of byId(a.listed)?.later ?? (a.listed?.startsWith('w:') ? routeById(a.listed.slice(2))?.days : undefined) ?? []) if (l.day >= d.today && l.day <= addDays(d.today, 60)) out.push({ do: 'later', day: l.day, what: l.what, for: a.name, go: `/a/${a.id}` });
   }
   return out.sort((a, b) => a.day.localeCompare(b.day)).slice(0, most);
 }

@@ -22,7 +22,7 @@ export async function createDemo(db: Db): Promise<string> {
   return db.tx(async (sql) => {
     const [user] = await sql<{ id: string }>('insert into users (name, email, password, recovery, demo) values ($1, $2, $3, $3, true) returning id', ['মাহিন', `${randomUUID()}@demo.invalid`, secret]);
     const id = user!.id;
-    const profile: Profile = { born: addDays(now, -9000), hsc: 5, bachelor: 3.58, bachelorDone: addDays(now, -500), master: null, masterDone: null, workHours: 1900, ielts: 7, passportUntil: addDays(now, 1100) };
+    const profile: Profile = { born: addDays(now, -9000), hsc: 5, bachelor: 3.58, bachelorDone: addDays(now, -500), master: null, masterDone: null, workHours: 1900, ielts: 7, passportUntil: addDays(now, 1100), sex: 'm', school: 16, money: 150_000, talk: 'learn' };
     await sql('insert into profiles values ($1, $2)', [id, JSON.stringify(profile)]);
     const papers: Partial<Record<ItemKind, string>> = {};
     for (const [kind, title, state, expires] of [

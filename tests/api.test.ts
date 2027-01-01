@@ -6,6 +6,7 @@ import { addDays, today } from '../shared/dates.js';
 import { NO_PROFILE } from '../shared/check.js';
 import { createApp } from '../server/app.js';
 import { openDb, type Db } from '../server/db.js';
+import { FIRST_JOBS } from '../shared/first-jobs.js';
 
 let db: Db;
 let app: ReturnType<typeof createApp>;
@@ -153,13 +154,16 @@ describe('people and costs', () => {
 it('adds the new tables to a desk from before, and keeps what is on it', async () => {
   const folder = mkdtempSync(join(tmpdir(), 'kham-'));
   const old = await openDb('', folder);
-  await old.sql('drop table contacts'); await old.sql('drop table costs'); await old.sql('update schema_version set version = 1');
+  await old.sql('drop table contacts'); await old.sql('drop table costs'); 
+  for (const q of ['drop table jobs', 'drop table notices', 'drop table reports', 'drop table fixes', 'drop table settings', 'drop table log', 'drop table cvs', 'alter table users drop column role',
+    'alter table applications drop constraint applications_level_check', `alter table applications add constraint applications_level_check check (level in ('bachelor', 'master', 'phd'))`, 'update schema_version set version = 1']) await old.sql(q);
   await old.sql(`insert into users (name, email, password, recovery) values ('Old', 'old@example.com', 'x', 'x')`);
   await old.close();
   const fresh = await openDb('', folder);
   expect(await fresh.sql('select name from users')).toEqual([{ name: 'Old' }]);
   expect(await fresh.sql('select * from contacts')).toEqual([]);
-  expect((await fresh.sql<{ version: number }>('select version from schema_version'))[0]!.version).toBe(2);
+  expect((await fresh.sql<{ version: number }>('select version from schema_version'))[0]!.version).toBe(3);
+  expect((await fresh.sql<{ n: number }>('select count(*)::int as n from jobs'))[0]!.n).toBe(FIRST_JOBS.length);
   await fresh.close();
   rmSync(folder, { recursive: true });
 });

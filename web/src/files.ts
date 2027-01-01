@@ -5,6 +5,8 @@ function save(name: string, type: string, parts: string[]) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+export const saveJson = (name: string, data: unknown) => save(name, 'application/json', [JSON.stringify(data, null, 2)]);
+
 /** Deadlines for a phone's calendar, with a reminder a week and a day before. Dhaka is six hours ahead of UTC all year. */
 export function saveDeadlines(list: { id: string; title: string; day: string; clock: string; link: string }[]) {
   const stamp = (d: Date) => d.toISOString().replace(/[-:]|\.\d{3}/g, '');

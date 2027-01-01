@@ -1,16 +1,16 @@
 {
   "name": "kham",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
-  "description": "Scholarship applications, packed in time: who can apply, which papers, and what to write",
+  "description": "Going abroad from Bangladesh to study or to work: who can go, what it costs, which papers, and how to keep away from frauds",
   "license": "MIT",
   "engines": {
     "node": ">=22"
   },
   "scripts": {
     "dev": "concurrently -k -n api,web \"tsx watch server/serve.ts\" \"vite\"",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && vite build && tsx scripts/pages.ts",
     "start": "NODE_ENV=production tsx server/serve.ts",
     "check": "tsc --noEmit",
     "test": "vitest run"

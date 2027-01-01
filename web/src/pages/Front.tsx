@@ -1,38 +1,54 @@
 import { useState } from 'react';
-import { CATALOGUE } from '../../../shared/catalogue.js';
 import type { ItemKind } from '../../../shared/check.js';
 import { today } from '../../../shared/dates.js';
+import { inLang } from '../../../shared/jobs.js';
 import { api } from '../api.js';
-import type { Shell } from '../App.js';
+import { remember, type Shell } from '../App.js';
 import { Envelope } from '../Envelope.js';
 import { useI18n } from '../i18n.js';
+import { useLists, useSite } from '../site.js';
 import { Field, Form, Icon, Sheet, useAction } from '../ui.js';
+import { JobRows, openJobs } from './Jobs.js';
 import { Go, Rows, soonest } from './Scholarships.js';
 
 type Ask = 'login' | 'signup' | 'recover';
-const SHOWN: [ItemKind, boolean][] = [['form', true], ['passport', true], ['transcript', true], ['certificate', false], ['essay', false], ['language', true], ['letter', false], ['photo', true]];
+const STUDY: [ItemKind, boolean][] = [['form', true], ['passport', true], ['transcript', true], ['essay', false], ['language', true], ['letter', false]];
+const WORK: [ItemKind, boolean][] = [['passport', true], ['photo', true], ['certificate', true], ['health', false], ['visa', false], ['card', false]];
 
+/** Two envelopes on the desk: one going to a university, one to a factory. Each is the door to its side. */
 export function Front({ shell }: { shell: Shell }) {
   const { t, lang, num } = useI18n();
+  const { scholarships } = useLists();
+  const { site } = useSite();
+  const now = today();
+  const jobs = openJobs(site.jobs).slice(0, 4);
   const [ask, setAsk] = useState<Ask | null>(null);
-  const [on, setOn] = useState(SHOWN.map(([, x]) => x));
+  const [on, setOn] = useState<Record<string, boolean>>({});
   const demo = useAction();
-  const done = on.every(Boolean);
+  const stamps = (of: [ItemKind, boolean][], side: string) => of.map(([kind, at]) => { const id = `${side}${kind}`; const ready = on[id] ?? at; return { id, kind, state: ready ? 'ready' as const : 'todo' as const, label: `${t(`i_${kind}`)}: ${t(ready ? 'st_ready' : 'st_todo')}` }; });
+  const stick = (of: [ItemKind, boolean][], side: string) => (id: string) => setOn({ ...on, [id]: !(on[id] ?? of.find(([k]) => `${side}${k}` === id)![1]) });
+  const side = (kind: 'study' | 'work', name: string, lines: string[], of: [ItemKind, boolean][]) => {
+    const all = stamps(of, kind);
+    const done = all.every((s) => s.state === 'ready');
+    return <Envelope name={name} lines={lines} foot={done ? t('allOn') : t('tapStamp')} posted={done ? t('allOn') : null} stamps={all} onStamp={stick(of, kind)} />;
+  };
+  const top = jobs[0];
   return (
     <div className="front">
-      <header className="front-top"><strong className="logo">{t('app')}</strong><span className="row"><Go to="/find" shell={shell} className="quiet">{t('find')}</Go><button className="quiet" onClick={shell.toggleLang}>{t('language')}</button><button className="quiet" onClick={() => setAsk('login')}>{t('login')}</button></span></header>
-      <main className="front-in">
-        <div className="pitch"><h1>{t('hero')}</h1><p>{t('heroText')}</p>
-          <div className="row"><button className="main" disabled={demo.busy} onClick={() => void demo.run(async () => { await api('POST', '/demo'); shell.go('/'); await shell.refresh(); })}>{t('tryDemo')}</button><button className="quiet line" onClick={() => setAsk('signup')}>{t('start')}</button></div>
-          <small>{t('demoNote')}</small></div>
-        <div className="hero-envelope">
-          <Envelope name="Stipendium Hungaricum" lines={lang === 'bn' ? ['University of Szeged', 'হাঙ্গেরি'] : ['University of Szeged', 'Hungary']} foot={done ? t('allOn') : t('tapStamp')} posted={done ? t('allOn') : null}
-            stamps={SHOWN.map(([kind], i) => ({ id: String(i), kind, state: on[i] ? 'ready' : 'todo', label: `${t(`i_${kind}`)}: ${t(on[i] ? 'st_ready' : 'st_todo')}` }))} onStamp={(id) => setOn(on.map((x, i) => (String(i) === id ? !x : x)))} />
-        </div>
+      <header className="front-top"><strong className="logo">{t('app')}</strong><span className="row"><button className="quiet" onClick={shell.toggleLang}>{t('language')}</button><button className="quiet" onClick={() => setAsk('login')}>{t('login')}</button></span></header>
+      <main className="doors"><h1>{t('hero')}</h1>
+        <section className="door">{side('study', 'Stipendium Hungaricum', lang === 'bn' ? ['University of Szeged', 'হাঙ্গেরি'] : ['University of Szeged', 'Hungary'], STUDY)}
+          <h2>{t('doorStudy')}</h2><p>{t('doorStudyText')}</p><Go to="/find" shell={shell} className="main">{t('doorStudyGo', { n: num(scholarships.length) })}</Go></section>
+        <section className="door">{side('work', top ? inLang(top.title, lang) : t('j_title'), top ? [top.employer.replace(/ (Mfg\.|Co\.|Ltd\.).*$/, ''), inLang(top.country, lang)] : ['BOESL'], WORK)}
+          <h2>{t('doorWork')}</h2><p>{t('doorWorkText')}</p><Go to="/work" shell={shell} className="main">{t('doorWorkGo')}</Go></section>
       </main>
-      <section className="page front-list"><header className="head"><h2>{t('frontList')}</h2><Go to="/find" shell={shell}>{t('frontAll', { n: num(CATALOGUE.length) })}</Go></header><Rows list={soonest(today(), 5)} shell={shell} today={today()} /></section>
-      <section className="points">{([['f1', 'f1t'], ['f2', 'f2t'], ['f3', 'f3t']] as const).map(([h, p]) => <article key={h}><h2>{t(h)}</h2><p>{t(p)}</p></article>)}</section>
-      <footer className="foot"><button className="quiet" onClick={shell.toggleTheme}><Icon name="moon" /> {t('theme')}</button></footer>
+      <div className="front-lists">
+        {jobs.length > 0 && <section><header className="head"><h2>{t('frontJobs')}</h2><Go to="/jobs" shell={shell}>{t('allJobs')}</Go></header><JobRows list={jobs} shell={shell} /></section>}
+        <section><header className="head"><h2>{t('frontList')}</h2><Go to="/find" shell={shell}>{t('frontAll', { n: num(scholarships.length) })}</Go></header><Rows list={soonest(scholarships, now, 4)} shell={shell} today={now} /></section>
+      </div>
+      <section className="points">{([['free1', 'free1t', '/work'], ['free2', 'free2t', '/safe'], ['free3', 'free3t', '/cost']] as const).map(([h, p, to]) => <article key={h}><h2><Go to={to} shell={shell}>{t(h)}</Go></h2><p>{t(p)}</p></article>)}</section>
+      <section className="own"><div><h2>{t('start')}</h2><p>{t('heroText')}</p></div>
+        <div className="row"><button className="main" onClick={() => setAsk('signup')}>{t('signup')}</button><button className="quiet line" disabled={demo.busy} onClick={() => void demo.run(async () => { await api('POST', '/demo'); remember('mode', 'study'); shell.go('/'); await shell.refresh(); })}>{t('tryDemo')}</button><button className="quiet" onClick={shell.toggleTheme}><Icon name="moon" /> {t('theme')}</button></div><small>{t('demoNote')}</small></section>
       {ask && <Door ask={ask} setAsk={setAsk} shell={shell} />}
     </div>
   );

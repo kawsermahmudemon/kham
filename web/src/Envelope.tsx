@@ -13,6 +13,9 @@ const ART: Record<ItemKind, [ground: string, ink: string, art: ReactNode]> = {
   cv: ['#5b3a1e', '#f6e5d3', <path d="M21 20a6 6 0 1 0 0-12 6 6 0 0 0 0 12zM9 35c0-8 5-12 12-12s12 4 12 12z" />],
   health: ['#2f7d32', '#e0f4dd', <path d="M17 9h8v8h8v8h-8v8h-8v-8H9v-8h8z" />],
   photo: ['#6a4bb0', '#e9e0fb', <path d="M9 9h24v24H9zM21 21a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM13 33c0-6 3-9 8-9s8 3 8 9" />],
+  contract: ['#374a67', '#e3ebf7', <path d="M10 8h16v18H10zM14 13h8M14 18h8M13 35c3-6 5-6 6-1s4 2 6-2 4-2 7 1" />],
+  visa: ['#9a3412', '#ffe8d6', <path d="M21 9c8 0 12 5 12 12s-5 12-12 12S9 28 9 21 13 9 21 9zM14 21l5 5 9-10M21 5v3M21 34v3M5 21h3M34 21h3" />],
+  card: ['#14532d', '#d9f5e2', <path d="M7 13h28v18H7zM11 27c0-4 2-5 4-5s4 1 4 5M15 21a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM24 18h7M24 23h7M24 27h4" />],
   other: ['#a3481b', '#ffe7d8', <path d="M21 21c-6-3-6-11 0-13 6 2 6 10 0 13zM21 21c-3 6-11 6-13 0 2-6 10-6 13 0zM21 21c3-6 11-6 13 0-2 6-10 6-13 0zM21 21c6 3 6 11 0 13-6-2-6-10 0-13z" />],
 };
 

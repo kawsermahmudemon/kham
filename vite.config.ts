@@ -4,6 +4,6 @@ import { defineConfig } from 'vite';
 export default defineConfig({
   root: 'web',
   plugins: [react()],
-  build: { outDir: '../dist', emptyOutDir: true },
+  build: { chunkSizeWarningLimit: 600, outDir: '../dist', emptyOutDir: true },
   server: { proxy: { '/api': 'http://localhost:8787' } },
 });

@@ -9,7 +9,8 @@ const derive = promisify(scrypt) as (pw: string, salt: Buffer, len: number) => P
 const COOKIE = 'kham';
 const SESSION_DAYS = 60;
 
-export interface User { id: string; name: string; email: string; demo: boolean }
+export type Role = 'member' | 'editor' | 'owner';
+export interface User { id: string; name: string; email: string; demo: boolean; role: Role }
 
 export async function hash(secret: string): Promise<string> {
   const salt = randomBytes(16);
@@ -48,7 +49,7 @@ export async function currentUser(c: Context, sql: Sql): Promise<User | null> {
   const token = getCookie(c, COOKIE);
   if (!token) return null;
   const [user] = await sql<User>(
-    `select u.id, u.name, u.email, u.demo from sessions s join users u on u.id = s.user_id
+    `select u.id, u.name, u.email, u.demo, u.role from sessions s join users u on u.id = s.user_id
      where s.token = $1 and s.expires_at > now()`, [digest(token)]);
   return user ?? null;
 }

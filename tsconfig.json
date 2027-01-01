@@ -6,5 +6,5 @@
     "noUnusedLocals": true, "noUnusedParameters": true,
     "skipLibCheck": true, "noEmit": true, "types": ["node", "vite/client"]
   },
-  "include": ["server", "shared", "web/src", "tests", "api", "vite.config.ts"]
+  "include": ["server", "shared", "web/src", "tests", "api", "scripts", "vite.config.ts"]
 }
