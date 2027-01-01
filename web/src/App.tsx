@@ -43,9 +43,10 @@ export function App() {
   const refresh = useCallback(async () => {
     try {
       setMe(await api<Data>('GET', '/mine'));
+      remember('in', 'yes');
       setBroken(null);
     } catch (e) {
-      if (e instanceof ApiError && e.code === 'signed_out') { setMe(null); setBroken(null); }
+      if (e instanceof ApiError && e.code === 'signed_out') { remember('in', 'no'); setMe(null); setBroken(null); }
       else setBroken(e instanceof ApiError ? e.code : 'server');
     }
   }, []);
@@ -55,16 +56,18 @@ export function App() {
     go, refresh,
     toggleLang: () => { const next = lang === 'bn' ? 'en' : 'bn'; remember('lang', next); setLang(next); },
     toggleTheme: () => { const next = theme === 'dark' ? 'light' : 'dark'; remember('theme', next); setTheme(next); },
-    signOut: async () => { await api('POST', '/logout'); setMe(null); go('/'); },
+    signOut: async () => { await api('POST', '/logout'); remember('in', 'no'); setMe(null); go('/'); },
   };
 
   const [, first, id] = path.split('/');
   let view;
   // A teacher opening a shared text never waits for the sign-in check.
   if (first === 'read' && id) view = <Read token={id} shell={shell} />;
+  // These pages need nothing from the server, so a shared link opens at once. Someone signed in waits for their own desk.
+  else if (!me && first && PUBLIC.has(first) && (me === null || remember('in') !== 'yes')) view = <Public page={first} id={id || null} shell={shell} />;
   else if (broken && !me) view = <main className="middle"><p>{i18n.error(broken)}</p><button className="main" onClick={() => void refresh()}>{i18n.t('retry')}</button></main>;
   else if (me === undefined) view = <main className="middle" aria-busy="true"><p>{i18n.t('loading')}</p></main>;
-  else if (me === null) view = first && PUBLIC.has(first) ? <Public page={first} id={id || null} shell={shell} /> : <Front shell={shell} />;
+  else if (me === null) view = <Front shell={shell} />;
   else view = <Desk d={me} page={first || 'desk'} id={id ?? null} shell={shell} />;
 
   return (
