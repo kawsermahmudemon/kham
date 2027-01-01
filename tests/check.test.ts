@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { CATALOGUE } from '../shared/catalogue.js';
-import { check, isReady, letters, NO_PROFILE, slips, sumUp, words, yearsBetween, type Profile, type Rule } from '../shared/check.js';
+import { byId, CATALOGUE, statusOf } from '../shared/catalogue.js';
+import { GUIDE, guideFor } from '../shared/guide.js';
+import { nextUp } from '../shared/next.js';
+import { check, isReady, ITEM_KINDS, letters, NO_PROFILE, slips, sumUp, words, yearsBetween, type Profile, type Rule } from '../shared/check.js';
 import { isDay } from '../shared/dates.js';
 
 const me = (p: Partial<Profile>): Profile => ({ ...NO_PROFILE, ...p });
@@ -79,5 +81,66 @@ describe('writing', () => {
     const s = slips('Dear [name], I will join the the lab. TODO', '', [], { count: 5, by: 'words' });
     expect(s.map((x) => x.slip)).toEqual(['blank', 'blank', 'twice', 'long']);
     expect(s.at(-1)).toEqual({ slip: 'long', over: 4 });
+  });
+});
+
+describe('the list of scholarships', () => {
+  it('is complete in both languages and links only to safe addresses', () => {
+    expect(new Set(CATALOGUE.map((c) => c.id)).size).toBe(CATALOGUE.length);
+    for (const c of CATALOGUE) {
+      const texts = [c.country, c.money, c.length, c.when, ...c.pays, ...c.steps, ...c.tips, ...(c.later ?? []).map((l) => l.what), ...(c.more ?? []).map((m) => m.title), ...c.items.flatMap((i) => (typeof i === 'string' ? [] : [i.title]))];
+      for (const t of texts) { expect(t.bn.trim(), c.id).not.toBe(''); expect(t.en, c.id).not.toMatch(/[\u0980-\u09FF]/); }
+      for (const l of [c.source, ...(c.more ?? []).map((m) => m.link)]) expect(l).toMatch(/^https:\/\//);
+      for (const d of [c.deadline, ...(c.later ?? [])]) if (d) { expect(isDay(d.day)).toBe(true); expect(d.clock ?? '12:00').toMatch(/^[0-2]\d:[0-5]\d$/); }
+      for (const i of c.items) expect(ITEM_KINDS).toContain(typeof i === 'string' ? i : i.kind);
+      expect(c.months.every((m) => m >= 1 && m <= 12)).toBe(true);
+      if (c.opens && c.deadline) expect(c.opens < c.deadline.day).toBe(true);
+      if (!c.deadline && !c.varies) expect(c.months.length, c.id).toBeGreaterThan(0);
+    }
+  });
+  it('knows what is open on a day, and closes by itself', () => {
+    const on = (id: string, day: string) => statusOf(byId(id)!, day);
+    expect([on('cgs', '2027-01-10'), on('cgs', '2027-01-11'), on('cgs', '2027-10-01')]).toEqual(['open', 'closed', 'soon']);
+    expect([on('turkiye', '2027-01-09'), on('turkiye', '2027-01-10'), on('turkiye', '2027-02-21')]).toEqual(['soon', 'open', 'closed']);
+    expect([on('commonwealth-master', '2027-01-01'), on('commonwealth-master', '2027-07-01')]).toEqual(['closed', 'soon']);
+    expect(on('erasmus-mundus', '2027-05-01')).toBe('varies');
+  });
+  it('does not turn people away when another route is open to them', () => {
+    expect(one({ rule: 'gpa', of4: 2.64 }, { bachelor: 2.5 })).toBe('unknown');
+    expect(one({ rule: 'gpa', of4: 2.64 }, { bachelor: 2.64 })).toBe('yes');
+    expect([1000, 2800, 3499, 3500].map((workHours) => one({ rule: 'workYears', years: 2 }, { workHours }))).toEqual(['no', 'unknown', 'unknown', 'yes']);
+    expect([5.5, 6, 6.5].map((ielts) => one({ rule: 'ielts', band: 6.5, lower: 6 }, { ielts }))).toEqual(['no', 'unknown', 'yes']);
+    expect(one({ rule: 'ielts', band: 7 }, { ielts: 6.5 })).toBe('no');
+  });
+  it('has a guide for the papers that take time', () => {
+    for (const g of GUIDE) { expect(g.steps.length).toBeGreaterThan(1); if (g.link) expect(g.link.href).toMatch(/^https:\/\/[\w.]+\.gov\.bd\/|^https:\/\/www\.mygov\.bd\//); }
+    expect(guideFor('other', 'পুলিশ ক্লিয়ারেন্স')?.id).toBe('police');
+    expect(guideFor('transcript', 'Transcript, apostilled')?.id).toBe('apostille');
+    expect(guideFor('other', 'Pre-admission letter')).toBe(null);
+  });
+});
+
+describe('what to do next', () => {
+  const desk = { today: '2027-01-01', papers: [] as any[], applications: [] as any[], items: [] as any[], contacts: [] as any[] };
+  const app = (more = {}) => ({ id: 'a', listed: null, name: 'DAAD', deadline: '2027-01-20', stage: 'preparing' as const, ...more });
+  const item = (more = {}) => ({ id: 'i', applicationId: 'a', kind: 'form' as const, title: 'Form', state: 'todo' as const, who: '', paperId: null, ...more });
+  it('counts what is missing and asks for a late reference', () => {
+    const next = nextUp({ ...desk, applications: [app()], items: [item(), item({ id: 'j', kind: 'letter', state: 'waiting', who: 'Rehana' })] });
+    expect(next.map((n) => n.do)).toEqual(['remind', 'finish']);
+    expect(next[1]).toMatchObject({ left: 2, day: '2027-01-20' });
+  });
+  it('names a paper that runs out too early once, not for every envelope', () => {
+    const papers = [{ id: 'p', title: 'IELTS', state: 'ready' as const, expires: '2027-01-15' }];
+    const next = nextUp({ ...desk, papers, applications: [app(), app({ id: 'b' })], items: [item({ paperId: 'p' }), item({ id: 'k', applicationId: 'b', paperId: 'p' })] });
+    expect(next.filter((n) => n.do === 'renew')).toHaveLength(1);
+  });
+  it('waits ten days before writing to a professor again', () => {
+    const at = (sentOn: string, state: 'sent' | 'replied' = 'sent') => nextUp({ ...desk, applications: [app({ deadline: null })], contacts: [{ id: 'c', applicationId: 'a', name: 'Weber', state, sentOn }] }).length;
+    expect([at('2026-12-23'), at('2026-12-22'), at('2026-12-01', 'replied')]).toEqual([0, 1, 0]);
+  });
+  it('remembers the second step after the first is posted', () => {
+    const next = nextUp({ ...desk, applications: [app({ listed: 'si-sweden', stage: 'posted' })] });
+    expect(next).toEqual([expect.objectContaining({ do: 'later', day: '2027-02-24' })]);
+    expect(nextUp({ ...desk, applications: [app({ listed: 'si-sweden', stage: 'lost' })] })).toEqual([]);
   });
 });

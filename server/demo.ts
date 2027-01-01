@@ -58,6 +58,11 @@ export async function createDemo(db: Db): Promise<string> {
       ['form', 'অনলাইন ফর্ম', 'todo'], ['passport', 'পাসপোর্ট', 'todo'], ['transcript', 'ট্রান্সক্রিপ্ট', 'todo'], ['photo', 'ছবি', 'todo'], ['letter', 'সুপারিশপত্র', 'todo']]);
     await put('mext-research', 'জাপান', 'Kyushu University', 'master', addDays(now, -60), 'interview', addDays(now, -64), [
       ['form', 'আবেদন ফর্ম', 'ready'], ['passport', 'পাসপোর্ট', 'ready'], ['transcript', 'ট্রান্সক্রিপ্ট', 'ready'], ['essay', 'গবেষণা পরিকল্পনা', 'ready'], ['letter', 'সুপারিশপত্র', 'ready', 'ড. রেহানা পারভীন'], ['photo', 'ছবি', 'ready']]);
+    for (const [name, place, email, note, state, ago] of [
+      ['Prof. Dr. Anna Keller', 'TU Dresden', 'keller@example.org', 'Small-sample forecasting', 'replied', 20],
+      ['Prof. Dr. Jonas Weber', 'TU Dresden', 'weber@example.org', 'Applied statistics', 'sent', 12],
+    ] as const) await sql('insert into contacts (application_id, name, place, email, note, state, sent_on) values ($1, $2, $3, $4, $5, $6, $7)', [epos.id, name, place, email, note, state, addDays(now, -ago)]);
+    for (const [title, taka, paid] of [['ট্রান্সক্রিপ্ট তোলা', 1200, true], ['মেডিকেল পরীক্ষা', 4500, false], ['সনদ সত্যায়ন', 900, false]] as const) await sql('insert into costs (application_id, title, taka, paid) values ($1, $2, $3, $4)', [first.id, title, taka, paid]);
     return id;
   });
 }

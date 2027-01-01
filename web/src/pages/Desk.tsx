@@ -1,14 +1,19 @@
 import { useEffect, useState } from 'react';
+import { addDays } from '../../../shared/dates.js';
 import { ITEM_KINDS, isReady, LEVELS, STAGES, STATES, type ItemKind, type Level, type Stage, type State } from '../../../shared/check.js';
 import { api, type Application, type Data, type Item } from '../api.js';
 import type { Shell } from '../App.js';
 import { Envelope, Stamp, type EnvelopeProps } from '../Envelope.js';
 import { saveDeadlines } from '../files.js';
 import { useI18n, type I18n } from '../i18n.js';
+import { byId, clockOf } from '../../../shared/catalogue.js';
+import { guideFor } from '../../../shared/guide.js';
+import { nextUp } from '../../../shared/next.js';
 import { Confirm, Field, Form, Icon, Sheet, Tabs, useAction } from '../ui.js';
-import { Find } from './Find.js';
 import { MePage } from './Me.js';
 import { Papers } from './Papers.js';
+import { Costs, People, Practise } from './Extras.js';
+import { Detail, Find, GuidePage, GuideText } from './Scholarships.js';
 import { Write } from './Write.js';
 
 export interface PageProps {
@@ -27,7 +32,7 @@ export function stateOf(d: Data, i: Item, deadline: string | null): { state: Sta
   return { state: paper ? paper.state : i.state, early: null };
 }
 
-export function envelopeOf(d: Data, a: Application, { t, num, dayShort }: I18n): EnvelopeProps & { ready: number } {
+export function envelopeOf(d: Data, a: Application, { t, num, dayShort, join }: I18n): EnvelopeProps & { ready: number } {
   const items = d.items.filter((i) => i.applicationId === a.id);
   const sent = a.stage !== 'preparing' && a.stage !== 'dropped';
   const stamps = items.map((i) => { const state = sent ? 'ready' as const : stateOf(d, i, a.deadline).state; return { id: i.id, kind: i.kind, state, label: `${i.title}: ${t(`st_${state}`)}` }; });
@@ -35,7 +40,7 @@ export function envelopeOf(d: Data, a: Application, { t, num, dayShort }: I18n):
   const left = a.deadline ? daysTo(d.today, a.deadline) : null;
   const time = sent || a.stage === 'dropped' ? t(`g_${a.stage}`) : left === null ? t('noDate') : left > 0 ? t('daysLeft', { n: num(left) }) : left === 0 ? t('lastDay') : t('past', { n: num(-left) });
   return { name: a.name, lines: [a.place, a.country], stamps, ready, posted: sent ? dayShort(a.postedOn ?? d.today) : null, urgent: !sent && left !== null && left <= 7,
-    foot: sent ? time : `${time}${stamps.length ? `. ${t('readyOf', { a: num(ready), n: num(stamps.length) })}` : ''}` };
+    foot: sent ? time : join(time, stamps.length > 0 && t('readyOf', { a: num(ready), n: num(stamps.length) })) };
 }
 
 export function Desk({ d, page, id, shell }: { d: Data; page: string; id: string | null; shell: Shell }) {
@@ -50,14 +55,14 @@ export function Desk({ d, page, id, shell }: { d: Data; page: string; id: string
     return () => document.removeEventListener('visibilitychange', look);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const open = page === 'a' ? d.applications.find((a) => a.id === id) : undefined;
-  const current = (PAGES as readonly string[]).includes(page) ? page : 'desk';
+  const current = page === 's' ? 'find' : page === 'guide' ? 'papers' : (PAGES as readonly string[]).includes(page) ? page : 'desk';
   return (
     <div className="inside">
       <header className="bar"><strong className="logo">{t('app')}</strong>
         <nav>{PAGES.map((p) => <button key={p} aria-current={p === current ? 'page' : undefined} onClick={() => shell.go(p === 'desk' ? '/' : `/${p}`)}><Icon name={p} />{t(p)}</button>)}</nav>
         <span className="row tools"><button className="icon" aria-label={t('theme')} title={t('theme')} onClick={shell.toggleTheme}><Icon name="moon" /></button><button className="quiet" onClick={shell.toggleLang}>{t('language')}</button><button className="quiet" onClick={() => void shell.signOut()}>{t('logout')}</button></span></header>
       <main className="page">
-        {open ? <One key={open.id} a={open} {...props} /> : current === 'desk' ? <Table {...props} /> : current === 'find' ? <Find {...props} /> : current === 'papers' ? <Papers {...props} /> : current === 'write' ? <Write {...props} id={id} /> : <MePage {...props} />}
+        {open ? <One key={open.id} a={open} {...props} /> : page === 's' && id ? <Detail key={id} id={id} shell={shell} p={props} /> : page === 'guide' ? <GuidePage open={id} /> : current === 'desk' ? <Table {...props} /> : current === 'find' ? <Find shell={shell} p={props} /> : current === 'papers' ? <Papers {...props} /> : current === 'write' ? <Write {...props} id={id} /> : <MePage {...props} />}
       </main>
     </div>
   );
@@ -65,7 +70,11 @@ export function Desk({ d, page, id, shell }: { d: Data; page: string; id: string
 
 function Table({ d, shell, send, busy }: PageProps) {
   const i18n = useI18n();
-  const { t } = i18n;
+  const { t, num, day, lang } = i18n;
+  const todo = nextUp(d);
+  const live = new Set(d.applications.filter((a) => a.stage !== 'dropped').map((a) => a.id));
+  const costs = d.costs.filter((c) => live.has(c.applicationId));
+  const total = (list: typeof costs) => t('money', { n: num(list.reduce((n, c) => n + c.taka, 0)) });
   const [adding, setAdding] = useState(false);
   const groups: [string, Application[]][] = [
     [t('onDesk'), d.applications.filter((a) => a.stage === 'preparing')], [t('onWay'), d.applications.filter((a) => a.stage === 'posted' || a.stage === 'interview')],
@@ -76,7 +85,11 @@ function Table({ d, shell, send, busy }: PageProps) {
       <header className="head"><h1>{t('desk')}</h1><div className="row">{dated.length > 0 && <button className="quiet line" onClick={() => saveDeadlines(dated.map((a) => ({ id: a.id, title: `${t('deadline')}: ${a.name}`, day: a.deadline!, clock: a.clock, link: a.link })))}><Icon name="day" /> {t('calendar')}</button>}
         <button className="main" onClick={() => setAdding(true)}><Icon name="plus" /> {t('newApp')}</button></div></header>
       {d.applications.length === 0 && <p className="empty">{t('emptyDesk')} <button className="link" onClick={() => shell.go('/find')}>{t('find')}</button></p>}
+      {todo.length > 0 && <section className="todo"><h2>{t('nextTitle')}</h2><ul>{todo.map((x, i) => (
+        <li key={i}><button onClick={() => shell.go(x.go)}><b data-urgent={x.day <= addDays(d.today, 7)}>{x.day === d.today ? t('todayWord') : t('byDay', { d: day(x.day) })}</b>
+          <span>{x.do === 'finish' ? t('n_finish', { f: x.for, n: num(x.left) }) : x.do === 'later' ? t('n_later', { f: x.for, w: x.what[lang] }) : t(`n_${x.do}`, { f: x.for, w: x.what })}</span></button></li>))}</ul></section>}
       {groups.map(([title, list]) => list.length > 0 && <section key={title}><h2>{title}</h2><ul className="envelopes">{list.map((a) => <li key={a.id}><button onClick={() => shell.go(`/a/${a.id}`)}><Envelope {...envelopeOf(d, a, i18n)} /></button></li>)}</ul></section>)}
+      {costs.length > 0 && <p className="hint">{t('allCosts', { a: total(costs), b: total(costs.filter((c) => !c.paid)) })}</p>}
       {adding && <AppForm old={null} onClose={() => setAdding(false)} busy={busy} onSave={async (f) => { const { stage: _, ...rest } = f; if (await send('POST', '/applications', { ...rest, listed: null, items: (['form', 'passport', 'transcript', 'certificate', 'essay', 'letter'] as const).map((kind) => ({ kind, title: t(`i_${kind}`) })) }, t('saved'))) setAdding(false); }} />}
     </>
   );
@@ -92,6 +105,7 @@ function One({ a, d, shell, send, busy }: PageProps & { a: Application }) {
   const e = envelopeOf(d, a, i18n);
   const left = e.stamps.length - e.ready;
   const { id: _, listed: __, postedOn: ___, ...base } = a;
+  const later = (byId(a.listed)?.later ?? []).filter((l) => l.day >= d.today).map((l, i) => ({ id: `${a.id}-${i}`, title: `${a.name}: ${l.what[i18n.lang]}`, day: l.day, clock: clockOf(l), link: a.link }));
   const stage = (to: Stage) => send('PUT', `/applications/${a.id}`, { ...base, stage: to }, t('saved'));
   return (
     <>
@@ -103,6 +117,8 @@ function One({ a, d, shell, send, busy }: PageProps & { a: Application }) {
             : <Field label={t('stage')}><select value={a.stage} disabled={busy} onChange={(x) => void stage(x.target.value as Stage)}>{STAGES.map((s) => <option key={s} value={s}>{t(`g_${s}`)}</option>)}</select></Field>}
             <button className="quiet line" onClick={() => setEdit(true)}>{t('editApp')}</button></div>
           {a.link && <p><a href={a.link} target="_blank" rel="noopener noreferrer"><Icon name="out" /> {t('officialPage')}</a></p>}
+          {a.listed && byId(a.listed) && <p><button className="link" onClick={() => shell.go(`/s/${a.listed}`)}>{t('aboutIt')}</button></p>}
+          {later.length > 0 && <button className="quiet line" onClick={() => saveDeadlines(later)}><Icon name="day" /> {t('calendar')}</button>}
           {a.note && <p className="note">{a.note}</p>}
           <button className="link bad" onClick={() => setAsking('remove')}>{t('removeApp')}</button></div>
         <section><header className="head"><h2>{t('inside')}</h2><button className="quiet line" onClick={() => setItem('new')}><Icon name="plus" /> {t('addItem')}</button></header>
@@ -121,7 +137,9 @@ function One({ a, d, shell, send, busy }: PageProps & { a: Application }) {
                   else void send('PUT', `/items/${i.id}`, { kind: i.kind, title: i.title, state: s, who: i.who, paperId: i.paperId, essayId: i.essayId });
                 }} /></li>
             );
-          })}</ul></section>
+          })}</ul>
+          {(a.stage === 'posted' || a.stage === 'interview') && <Practise />}
+          <People {...{ d, shell, send, busy }} appId={a.id} /><Costs {...{ d, shell, send, busy }} appId={a.id} /></section>
       </div>
       {edit && <AppForm old={a} busy={busy} onClose={() => setEdit(false)} onSave={async (f) => { if (await send('PUT', `/applications/${a.id}`, f, t('saved'))) setEdit(false); }} />}
       {item && <ItemForm d={d} shell={shell} send={send} busy={busy} appId={a.id} old={item === 'new' ? null : item} onClose={() => setItem(null)} />}
@@ -153,6 +171,7 @@ function AppForm({ old, busy, onSave, onClose }: { old: Application | null; busy
 function ItemForm({ d, send, busy, appId, old, onClose }: PageProps & { appId: string; old: Item | null; onClose: () => void }) {
   const { t } = useI18n();
   const [f, setF] = useState({ kind: old?.kind ?? ('other' as ItemKind), title: old?.title ?? '', who: old?.who ?? '', paperId: old?.paperId ?? null, essayId: old?.essayId ?? null, state: old?.state ?? ('todo' as State) });
+  const help = guideFor(f.kind, f.title);
   return (
     <Sheet title={old ? old.title : t('addItem')} onClose={onClose}>
       <Form onSubmit={async () => { if (await send(old ? 'PUT' : 'POST', old ? `/items/${old.id}` : `/applications/${appId}/items`, f, t('saved'))) onClose(); }}>
@@ -161,6 +180,7 @@ function ItemForm({ d, send, busy, appId, old, onClose }: PageProps & { appId: s
         {f.kind === 'letter' && <Field label={t('whoWrites')}><input maxLength={100} value={f.who} onChange={(e) => setF({ ...f, who: e.target.value })} /></Field>}
         {f.kind === 'essay' ? <Field label={t('whichText')}><select value={f.essayId ?? ''} onChange={(e) => setF({ ...f, essayId: e.target.value || null })}><option value="">{t('none')}</option>{d.essays.map((x) => <option key={x.id} value={x.id}>{x.title}{x.applicationId && ` (${d.applications.find((a) => a.id === x.applicationId)?.name ?? ''})`}</option>)}</select></Field>
           : f.kind !== 'letter' && <Field label={t('whichPaper')}><select value={f.paperId ?? ''} onChange={(e) => setF({ ...f, paperId: e.target.value || null })}><option value="">{t('none')}</option>{d.papers.map((x) => <option key={x.id} value={x.id}>{x.title}</option>)}</select></Field>}
+        {help && <details className="help"><summary>{t('howToGet')}</summary><GuideText g={help} /></details>}
         <div className="row between">{old ? <button type="button" className="link bad" disabled={busy} onClick={async () => { if (await send('DELETE', `/items/${old.id}`, undefined, t('removed'))) onClose(); }}>{t('remove')}</button> : <span />}<button className="main" disabled={busy}>{t(old ? 'save' : 'add')}</button></div>
       </Form></Sheet>
   );

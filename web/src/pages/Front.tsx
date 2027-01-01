@@ -1,23 +1,26 @@
 import { useState } from 'react';
+import { CATALOGUE } from '../../../shared/catalogue.js';
 import type { ItemKind } from '../../../shared/check.js';
+import { today } from '../../../shared/dates.js';
 import { api } from '../api.js';
 import type { Shell } from '../App.js';
 import { Envelope } from '../Envelope.js';
 import { useI18n } from '../i18n.js';
 import { Field, Form, Icon, Sheet, useAction } from '../ui.js';
+import { Go, Rows, soonest } from './Scholarships.js';
 
 type Ask = 'login' | 'signup' | 'recover';
 const SHOWN: [ItemKind, boolean][] = [['form', true], ['passport', true], ['transcript', true], ['certificate', false], ['essay', false], ['language', true], ['letter', false], ['photo', true]];
 
 export function Front({ shell }: { shell: Shell }) {
-  const { t, lang } = useI18n();
+  const { t, lang, num } = useI18n();
   const [ask, setAsk] = useState<Ask | null>(null);
   const [on, setOn] = useState(SHOWN.map(([, x]) => x));
   const demo = useAction();
   const done = on.every(Boolean);
   return (
     <div className="front">
-      <header className="front-top"><strong className="logo">{t('app')}</strong><span className="row"><button className="quiet" onClick={shell.toggleLang}>{t('language')}</button><button className="quiet" onClick={() => setAsk('login')}>{t('login')}</button></span></header>
+      <header className="front-top"><strong className="logo">{t('app')}</strong><span className="row"><Go to="/find" shell={shell} className="quiet">{t('find')}</Go><button className="quiet" onClick={shell.toggleLang}>{t('language')}</button><button className="quiet" onClick={() => setAsk('login')}>{t('login')}</button></span></header>
       <main className="front-in">
         <div className="pitch"><h1>{t('hero')}</h1><p>{t('heroText')}</p>
           <div className="row"><button className="main" disabled={demo.busy} onClick={() => void demo.run(async () => { await api('POST', '/demo'); shell.go('/'); await shell.refresh(); })}>{t('tryDemo')}</button><button className="quiet line" onClick={() => setAsk('signup')}>{t('start')}</button></div>
@@ -27,6 +30,7 @@ export function Front({ shell }: { shell: Shell }) {
             stamps={SHOWN.map(([kind], i) => ({ id: String(i), kind, state: on[i] ? 'ready' : 'todo', label: `${t(`i_${kind}`)}: ${t(on[i] ? 'st_ready' : 'st_todo')}` }))} onStamp={(id) => setOn(on.map((x, i) => (String(i) === id ? !x : x)))} />
         </div>
       </main>
+      <section className="page front-list"><header className="head"><h2>{t('frontList')}</h2><Go to="/find" shell={shell}>{t('frontAll', { n: num(CATALOGUE.length) })}</Go></header><Rows list={soonest(today(), 5)} shell={shell} today={today()} /></section>
       <section className="points">{([['f1', 'f1t'], ['f2', 'f2t'], ['f3', 'f3t']] as const).map(([h, p]) => <article key={h}><h2>{t(h)}</h2><p>{t(p)}</p></article>)}</section>
       <footer className="foot"><button className="quiet" onClick={shell.toggleTheme}><Icon name="moon" /> {t('theme')}</button></footer>
       {ask && <Door ask={ask} setAsk={setAsk} shell={shell} />}
@@ -34,7 +38,7 @@ export function Front({ shell }: { shell: Shell }) {
   );
 }
 
-function Door({ ask, setAsk, shell }: { ask: Ask; setAsk: (a: Ask | null) => void; shell: Shell }) {
+export function Door({ ask, setAsk, shell }: { ask: Ask; setAsk: (a: Ask | null) => void; shell: Shell }) {
   const { t } = useI18n();
   const { busy, run } = useAction();
   const [f, setF] = useState({ name: '', email: '', password: '', recovery: '' });

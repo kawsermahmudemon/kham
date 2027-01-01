@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { addDays, today } from '../shared/dates.js';
 import { NO_PROFILE } from '../shared/check.js';
@@ -115,6 +118,52 @@ describe('texts', () => {
   });
 });
 
+describe('people and costs', () => {
+  const person = (more = {}) => ({ name: 'Weber', place: 'TU Dresden', email: 'w@example.org', note: '', state: 'sent', sentOn: now, ...more });
+  it('belong to one application and go with it', async () => {
+    const s = await student();
+    const id = (await s.post('/mine/applications', application())).body.id;
+    const p = (await s.post(`/mine/applications/${id}/contacts`, person())).body.id;
+    const k = (await s.post(`/mine/applications/${id}/costs`, { title: 'IELTS', taka: 25000, paid: false })).body.id;
+    expect((await s.put(`/mine/contacts/${p}`, person({ state: 'agreed' }))).status).toBe(200);
+    expect((await s.put(`/mine/costs/${k}`, { title: 'IELTS', taka: 26000, paid: true })).status).toBe(200);
+    const d = await s.look();
+    expect(d.contacts).toMatchObject([{ applicationId: id, state: 'agreed', sentOn: now }]);
+    expect(d.costs).toMatchObject([{ applicationId: id, taka: 26000, paid: true }]);
+    const other = await student();
+    for (const [path, data] of [[`contacts/${p}`, person()], [`costs/${k}`, { title: 'x', taka: 1, paid: true }]] as const) {
+      expect((await other.put(`/mine/${path}`, data)).status).toBe(404);
+      expect((await other.del(`/mine/${path}`)).status).toBe(404);
+    }
+    expect((await other.post(`/mine/applications/${id}/contacts`, person())).status).toBe(404);
+    expect((await other.post(`/mine/applications/${id}/costs`, { title: 'x', taka: 1, paid: true })).status).toBe(404);
+    await s.del(`/mine/costs/${k}`);
+    expect((await s.look()).costs).toEqual([]);
+    await s.del(`/mine/applications/${id}`);
+    expect((await s.look()).contacts).toEqual([]);
+  });
+  it('refuse a broken email, a negative cost and half a taka', async () => {
+    const s = await student();
+    const id = (await s.post('/mine/applications', application())).body.id;
+    expect((await s.post(`/mine/applications/${id}/contacts`, person({ email: 'weber' }))).status).toBe(400);
+    for (const taka of [-1, 1.5]) expect((await s.post(`/mine/applications/${id}/costs`, { title: 'x', taka, paid: false })).status).toBe(400);
+  });
+});
+
+it('adds the new tables to a desk from before, and keeps what is on it', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'kham-'));
+  const old = await openDb('', folder);
+  await old.sql('drop table contacts'); await old.sql('drop table costs'); await old.sql('update schema_version set version = 1');
+  await old.sql(`insert into users (name, email, password, recovery) values ('Old', 'old@example.com', 'x', 'x')`);
+  await old.close();
+  const fresh = await openDb('', folder);
+  expect(await fresh.sql('select name from users')).toEqual([{ name: 'Old' }]);
+  expect(await fresh.sql('select * from contacts')).toEqual([]);
+  expect((await fresh.sql<{ version: number }>('select version from schema_version'))[0]!.version).toBe(2);
+  await fresh.close();
+  rmSync(folder, { recursive: true });
+});
+
 it('keeps students apart', async () => {
   const [a, b] = [await student(), await student()];
   const app1 = (await a.post('/mine/applications', application({ items: [{ kind: 'passport', title: 'P' }] }))).body.id;
@@ -147,4 +196,5 @@ it('opens a full sample desk', async () => {
   const d = (await b.get('/mine')).body;
   expect(d.applications).toHaveLength(4);
   expect(d.papers).toHaveLength(7);
+  expect([d.contacts.length, d.costs.length]).toEqual([2, 3]);
 });

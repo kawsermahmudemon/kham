@@ -13,7 +13,7 @@ export function Papers(p: PageProps) {
   const live = new Set(d.applications.filter((a) => a.stage === 'preparing').map((a) => a.id));
   return (
     <>
-      <header className="head"><div><h1>{t('papers')}</h1><p>{t('papersText')}</p></div><button className="main" onClick={() => setEdit('new')}><Icon name="plus" /> {t('addPaper')}</button></header>
+      <header className="head"><div><h1>{t('papers')}</h1><p>{t('papersText')}</p></div><div className="row"><button className="quiet line" onClick={() => p.shell.go('/guide')}>{t('guide')}</button><button className="main" onClick={() => setEdit('new')}><Icon name="plus" /> {t('addPaper')}</button></div></header>
       {d.papers.length === 0 && <p className="empty">{t('noPapers')}</p>}
       <ul className="items wide-items">{d.papers.map((x) => {
         const out = x.expires !== null && x.expires < d.today;

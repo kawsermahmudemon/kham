@@ -31,7 +31,12 @@ export type Rule =
   | { rule: 'work'; hours: number }
   | { rule: 'degreeAtMost'; years: number }
   | { rule: 'degreeAtLeast'; years: number }
-  | { rule: 'ielts'; band: number }
+  /** In years of full-time work. Between 1,400 and 1,750 hours a year it depends on the country, so that is "not known". */
+  | { rule: 'workYears'; years: number }
+  /** Out of 4. Missing it is "not known", because these scholarships also accept a rank in class. */
+  | { rule: 'gpa'; of4: number }
+  /** From `lower` up, some groups of people are accepted. */
+  | { rule: 'ielts'; band: number; lower?: number }
   /** Something only the person can judge. Shown, never decided. */
   | { rule: 'note'; bn: string; en: string };
 export type Verdict = 'yes' | 'no' | 'unknown';
@@ -63,7 +68,9 @@ export function check(rules: Rule[], level: Level, p: Profile, on: Day): Finding
       case 'work': return say(r, p.workHours, p.workHours! >= r.hours);
       case 'degreeAtMost': { const y = last.done ? yearsBetween(last.done, on) : null; return say(r, y, y! < r.years || (y === r.years && last.done!.slice(5) === on.slice(5))); }
       case 'degreeAtLeast': { const y = last.done ? yearsBetween(last.done, on) : null; return say(r, y, y! >= r.years); }
-      case 'ielts': return say(r, p.ielts, p.ielts! >= r.band);
+      case 'workYears': return { ...say(r, p.workHours, p.workHours! >= r.years * 1750), ...(p.workHours !== null && p.workHours < r.years * 1750 && p.workHours >= r.years * 1400 && { verdict: 'unknown' as const }) };
+      case 'gpa': { const have = level === 'phd' ? p.master ?? p.bachelor : p.bachelor; return { rule: r, have, verdict: have !== null && have >= r.of4 ? 'yes' : 'unknown' }; }
+      case 'ielts': return { ...say(r, p.ielts, p.ielts! >= r.band), ...(p.ielts !== null && p.ielts < r.band && p.ielts >= (r.lower ?? r.band) && { verdict: 'unknown' as const }) };
       case 'note': return { rule: r, verdict: 'unknown', have: null };
     }
   });
@@ -83,6 +90,10 @@ export const STATES = ['todo', 'waiting', 'ready'] as const;
 export type State = (typeof STATES)[number];
 export const STAGES = ['preparing', 'posted', 'interview', 'won', 'lost', 'dropped'] as const;
 export type Stage = (typeof STAGES)[number];
+
+/** Where an email to a professor or supervisor stands. */
+export const CONTACT_STATES = ['draft', 'sent', 'replied', 'agreed', 'declined'] as const;
+export type ContactState = (typeof CONTACT_STATES)[number];
 
 export interface Packed { state: State; /** From the shelf of papers, when this item uses one. */ paper: { state: State; expires: Day | null } | null }
 /** A paper that runs out before the deadline does not count as ready. */

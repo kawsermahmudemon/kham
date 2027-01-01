@@ -5,7 +5,7 @@ import { secureHeaders } from 'hono/secure-headers';
 import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import { CATALOGUE } from '../shared/catalogue.js';
-import { ITEM_KINDS, LEVELS, NO_PROFILE, STAGES, STATES, type ItemKind, type Level, type Profile, type Stage, type State } from '../shared/check.js';
+import { CONTACT_STATES, ITEM_KINDS, LEVELS, NO_PROFILE, STAGES, STATES, type ContactState, type ItemKind, type Level, type Profile, type Stage, type State } from '../shared/check.js';
 import { isDay, today } from '../shared/dates.js';
 import { accounts } from './accounts.js';
 import { address, limit, signOut, type User } from './auth.js';
@@ -16,6 +16,8 @@ export interface Paper { id: string; kind: ItemKind; title: string; state: State
 export interface Application { id: string; listed: string | null; name: string; country: string; place: string; level: Level; link: string; deadline: string | null; clock: string; stage: Stage; postedOn: string | null; note: string }
 export interface Item { id: string; applicationId: string; kind: ItemKind; title: string; state: State; who: string; paperId: string | null; essayId: string | null; ord: number }
 export interface Essay { id: string; applicationId: string | null; title: string; question: string; max: number; maxBy: 'words' | 'letters'; body: string; rev: number; token: string | null; updatedAt: string; open: number }
+export interface Contact { id: string; applicationId: string; name: string; place: string; email: string; note: string; state: ContactState; sentOn: string | null }
+export interface Cost { id: string; applicationId: string; title: string; taka: number; paid: boolean }
 export interface Version { id: number; body: string; at: string }
 export interface Comment { id: string; who: string; quote: string; text: string; done: boolean; at: string }
 
@@ -39,6 +41,9 @@ const NewApp = AppBody.omit({ stage: true }).extend({ listed: text(40).nullable(
 const ItemBody = z.object({ kind: z.enum(ITEM_KINDS), title: need(100), state: z.enum(STATES), who: text(100), paperId: z.uuid().nullable(), essayId: z.uuid().nullable() });
 const EssayBody = z.object({ applicationId: z.uuid().nullable(), title: need(120), question: text(1000), max: z.number().int().min(0).max(100_000), maxBy: z.enum(['words', 'letters']) });
 
+const ContactBody = z.object({ name: need(100), place: text(160), email: z.union([z.literal(''), z.email().max(200)]), note: text(1000), state: z.enum(CONTACT_STATES), sentOn: day.nullable() });
+const CostBody = z.object({ title: need(100), taka: z.number().int().min(0).max(100_000_000), paid: z.boolean() });
+
 interface Vars { user: User }
 type Ctx = Context<{ Variables: Vars }>;
 const PAPER = 'id, kind, title, state, expires, note';
@@ -46,6 +51,8 @@ const APP = 'id, listed, name, country, place, level, link, deadline, clock, sta
 const ITEM = 'i.id, i.application_id as "applicationId", i.kind, i.title, i.state, i.who, i.paper_id as "paperId", i.essay_id as "essayId", i.ord';
 const ESSAY = `id, application_id as "applicationId", title, question, max, max_by as "maxBy", body, rev, token, updated_at as "updatedAt",
   (select count(*)::int from comments c where c.essay_id = essays.id and not c.done) as open`;
+const CONTACT = 'x.id, x.application_id as "applicationId", x.name, x.place, x.email, x.note, x.state, x.sent_on as "sentOn"';
+const COST = 'x.id, x.application_id as "applicationId", x.title, x.taka, x.paid';
 const KEEP_VERSIONS = 60;
 
 export function createApp(db: Db) {
@@ -103,14 +110,16 @@ export function createApp(db: Db) {
   const me = (c: Ctx) => c.get('user').id;
 
   mine.get('/', async (c) => {
-    const [profile, papers, applications, items, essays] = await Promise.all([
+    const [profile, papers, applications, items, essays, contacts, costs] = await Promise.all([
       db.sql<{ data: Profile }>('select data from profiles where user_id = $1', [me(c)]),
       db.sql<Paper>(`select ${PAPER} from papers where user_id = $1 order by created_at`, [me(c)]),
       db.sql<Application>(`select ${APP} from applications where user_id = $1 order by deadline nulls last, created_at`, [me(c)]),
       db.sql<Item>(`select ${ITEM} from items i join applications a on a.id = i.application_id where a.user_id = $1 order by i.ord, i.id`, [me(c)]),
       db.sql<Essay>(`select ${ESSAY} from essays where user_id = $1 order by updated_at desc`, [me(c)]),
+      db.sql<Contact>(`select ${CONTACT} from contacts x join applications a on a.id = x.application_id where a.user_id = $1 order by x.created_at`, [me(c)]),
+      db.sql<Cost>(`select ${COST} from costs x join applications a on a.id = x.application_id where a.user_id = $1 order by x.created_at`, [me(c)]),
     ]);
-    return c.json({ user: c.get('user'), today: today(), profile: { ...NO_PROFILE, ...profile[0]?.data }, papers, applications, items, essays });
+    return c.json({ user: c.get('user'), today: today(), profile: { ...NO_PROFILE, ...profile[0]?.data }, papers, applications, items, essays, contacts, costs });
   });
   mine.delete('/', async (c) => {
     await db.sql('delete from users where id = $1', [me(c)]);
@@ -198,6 +207,34 @@ export function createApp(db: Db) {
   });
   mine.delete('/items/:id', async (c) => {
     found(await db.sql('delete from items i using applications a where a.id = i.application_id and a.user_id = $1 and i.id = $2 returning i.id', [me(c), param(c)]));
+    return c.json({ ok: true });
+  });
+
+  // People written to, and money spent, for one application.
+  mine.post('/applications/:id/contacts', async (c) => {
+    const b = await body(c, ContactBody);
+    await own(db.sql, me(c), { applicationId: param(c) });
+    return c.json((await db.sql('insert into contacts (application_id, name, place, email, note, state, sent_on) values ($1, $2, $3, $4, $5, $6, $7) returning id', [param(c), b.name, b.place, b.email, b.note, b.state, b.sentOn]))[0], 201);
+  });
+  mine.put('/contacts/:id', async (c) => {
+    const b = await body(c, ContactBody);
+    found(await db.sql(
+      `update contacts x set name = $3, place = $4, email = $5, note = $6, state = $7, sent_on = $8 from applications a
+       where a.id = x.application_id and a.user_id = $1 and x.id = $2 returning x.id`, [me(c), param(c), b.name, b.place, b.email, b.note, b.state, b.sentOn]));
+    return c.json({ ok: true });
+  });
+  mine.post('/applications/:id/costs', async (c) => {
+    const b = await body(c, CostBody);
+    await own(db.sql, me(c), { applicationId: param(c) });
+    return c.json((await db.sql('insert into costs (application_id, title, taka, paid) values ($1, $2, $3, $4) returning id', [param(c), b.title, b.taka, b.paid]))[0], 201);
+  });
+  mine.put('/costs/:id', async (c) => {
+    const b = await body(c, CostBody);
+    found(await db.sql('update costs x set title = $3, taka = $4, paid = $5 from applications a where a.id = x.application_id and a.user_id = $1 and x.id = $2 returning x.id', [me(c), param(c), b.title, b.taka, b.paid]));
+    return c.json({ ok: true });
+  });
+  for (const table of ['contacts', 'costs'] as const) mine.delete(`/${table}/:id`, async (c) => {
+    found(await db.sql(`delete from ${table} x using applications a where a.id = x.application_id and a.user_id = $1 and x.id = $2 returning x.id`, [me(c), param(c)]));
     return c.json({ ok: true });
   });
 

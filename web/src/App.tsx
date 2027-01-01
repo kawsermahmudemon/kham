@@ -5,6 +5,8 @@ import { Messages } from './ui.js';
 import { Front } from './pages/Front.js';
 import { Desk } from './pages/Desk.js';
 import { Read } from './pages/Read.js';
+import { Public } from './pages/Scholarships.js';
+import { byId } from '../../shared/catalogue.js';
 
 /** Remembers a small choice on this device. Private windows may refuse, and that is fine. */
 export function remember(key: string, value?: string): string | null {
@@ -18,6 +20,9 @@ export function remember(key: string, value?: string): string | null {
 
 export interface Shell { toggleLang: () => void; toggleTheme: () => void; go: (path: string) => void; signOut: () => Promise<void>; refresh: () => Promise<void> }
 
+/** Pages that can be read and shared without an account. */
+const PUBLIC = new Set(['find', 's', 'guide']);
+
 export function App() {
   const [lang, setLang] = useState<Lang>(() => (remember('lang') === 'en' ? 'en' : 'bn'));
   const [theme, setTheme] = useState(() => remember('theme') ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
@@ -26,7 +31,7 @@ export function App() {
   const [broken, setBroken] = useState<string | null>(null);
   const i18n = useMemo(() => makeI18n(lang), [lang]);
 
-  useEffect(() => { document.documentElement.lang = lang; document.title = `${i18n.t('app')}: ${i18n.t('hero')}`; }, [lang, i18n]);
+  useEffect(() => { document.documentElement.lang = lang; const [, a, b] = path.split('/'); const one = a === 's' ? byId(b ?? null) : undefined; document.title = one ? `${one.name}, ${one.country[lang]}: ${i18n.t('app')}` : `${i18n.t('app')}: ${i18n.t('hero')}`; }, [lang, i18n, path]);
   useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
   useEffect(() => {
     const back = () => setPath(location.pathname);
@@ -59,7 +64,7 @@ export function App() {
   if (first === 'read' && id) view = <Read token={id} shell={shell} />;
   else if (broken && !me) view = <main className="middle"><p>{i18n.error(broken)}</p><button className="main" onClick={() => void refresh()}>{i18n.t('retry')}</button></main>;
   else if (me === undefined) view = <main className="middle" aria-busy="true"><p>{i18n.t('loading')}</p></main>;
-  else if (me === null) view = <Front shell={shell} />;
+  else if (me === null) view = first && PUBLIC.has(first) ? <Public page={first} id={id || null} shell={shell} /> : <Front shell={shell} />;
   else view = <Desk d={me} page={first || 'desk'} id={id ?? null} shell={shell} />;
 
   return (

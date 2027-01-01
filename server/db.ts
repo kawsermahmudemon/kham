@@ -98,6 +98,27 @@ const MIGRATIONS: string[][] = [
       done boolean not null default false,
       at timestamptz not null default now())`,
   ],
+  [
+    `create table contacts (
+      id uuid primary key default gen_random_uuid(),
+      application_id uuid not null references applications on delete cascade,
+      name text not null,
+      place text not null default '',
+      email text not null default '',
+      note text not null default '',
+      state text not null default 'draft' check (state in ('draft', 'sent', 'replied', 'agreed', 'declined')),
+      sent_on text,
+      created_at timestamptz not null default now())`,
+    `create index contacts_of on contacts (application_id)`,
+    `create table costs (
+      id uuid primary key default gen_random_uuid(),
+      application_id uuid not null references applications on delete cascade,
+      title text not null,
+      taka int not null check (taka >= 0),
+      paid boolean not null default false,
+      created_at timestamptz not null default now())`,
+    `create index costs_of on costs (application_id)`,
+  ],
 ];
 
 async function migrate(db: Db): Promise<void> {

@@ -1,10 +1,10 @@
-import type { Application, Comment, Essay, Item, Paper, Version } from '../../server/app.js';
+import type { Application, Comment, Contact, Cost, Essay, Item, Paper, Version } from '../../server/app.js';
 import type { Profile } from '../../shared/check.js';
 
-export type { Application, Comment, Essay, Item, Paper, Profile, Version };
+export type { Application, Comment, Contact, Cost, Essay, Item, Paper, Profile, Version };
 export interface Data {
   user: { id: string; name: string; email: string; demo: boolean }; today: string; profile: Profile;
-  papers: Paper[]; applications: Application[]; items: Item[]; essays: Essay[];
+  papers: Paper[]; applications: Application[]; items: Item[]; essays: Essay[]; contacts: Contact[]; costs: Cost[];
 }
 
 export class ApiError extends Error {
