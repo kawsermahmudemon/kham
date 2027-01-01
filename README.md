@@ -3,6 +3,8 @@
 <p align="center">Scholarship applications for students in Bangladesh: which ones fit, which papers are missing, and when each one is due.<br>
 Every application is an envelope. Every paper that is ready is a stamp on it.</p>
 
+<p align="center"><a href="https://kham-five.vercel.app"><b>Open it: kham-five.vercel.app</b></a><br>The sample desk needs no account.</p>
+
 ![Applications on the desk: each envelope shows its stamps, the papers still missing and the days left](docs/desk.png)
 
 One scholarship asks for nine papers. Apply to four and you have to track thirty, with different deadlines, in different time zones. Kham keeps them on one desk.
